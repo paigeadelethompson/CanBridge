@@ -1,0 +1,14 @@
+# PlatformIO build artifacts
+.pio/
+
+# Generated ESP-IDF configuration (source of truth: sdkconfig.defaults)
+sdkconfig.esp32s3-devkit
+
+# Compilation database
+compile_commands.json
+
+# Editors and OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
