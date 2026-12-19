@@ -60,29 +60,49 @@ poetry run canbridge shell
 ```
 
 ```python
-# what is on the bus?
-from collections import Counter
-records = list(PcapReader("bus.pcapng"))
-Counter(f"{r.can_id:03X}" for r in records).most_common()
+In [1]: from collections import Counter
 
-# one message in detail - timestamp, ID, payload
-for r in records:
-    if r.can_id == 0x123:
-        print(f"{r.timestamp:.3f}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
+In [2]: records = list(PcapReader("bus.pcapng"))
 
-# craft a modified frame with scapy:
-# 11-bit id (standard) ...
-pkt = CAN(identifier=0x123, data=b"\xde\xad\xbe\xef")
-pkt.show()
-# ... 29-bit id: flags=4, remote frame: flags=2
-ext = CAN(identifier=0x18FF50E5, flags=4, data=b"\x01")
+In [3]: Counter(f"{r.can_id:03X}" for r in records).most_common()
+Out[3]: [('123', 5), ('456', 5)]
 
-# write a replayable capture
-save_can("modified.pcap", [pkt, ext])
+In [4]: for r in records:
+   ...:     if r.can_id == 0x123:
+   ...:         print(f"{r.timestamp:.3f}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
+   ...:
+1797692961.478  123 [3] 00 11 22
+1797692961.478  123 [3] 01 11 22
+...
 
-# or rewrite every frame of one ID from the capture (e.g. zero a byte)
-save_can("modified.pcap", [(r.can_id, r.data[:1] + b"\x00" + r.data[2:])
-                          for r in records if r.can_id == 0x123])
+In [5]: pkt = CAN(identifier=0x123, data=b"\xde\xad\xbe\xef")
+
+In [6]: pkt.show()
+###[ CAN ]###
+  flags     =
+  identifier= 0x123
+  length    = None
+  reserved  = 0
+  data      = b'\xde\xad\xbe\xef'
+
+In [7]: ext = CAN(identifier=0x18FF50E5, flags=4, data=b"\x01")
+
+In [8]: ext.show()
+###[ CAN ]###
+  flags     = extended
+  identifier= 0x18ff50e5
+  length    = None
+  reserved  = 0
+  data      = b'\x01'
+
+In [9]: save_can("modified.pcap", [pkt, ext])
+
+In [10]: save_can("modified.pcap", [(r.can_id, r.data[:1] + b"\x00" + r.data[2:]) for r in records if r.can_id == 0x123])
+
+In [11]: list(PcapReader("modified.pcap"))[:2]
+Out[11]:
+[CanRecord(can_id=291, data=b'\x00\x00"', extended=False, rtr=False, timestamp=1797692963.136481),
+ CanRecord(can_id=291, data=b'\x01\x00"', extended=False, rtr=False, timestamp=1797692963.136486)]
 ```
 
 ```sh
