@@ -40,11 +40,9 @@ module - if it is the SN65HVD230 variant this table applies directly.
 
 The HW-184 is a 5 V board (`VCC` = 5 V, from the dev kit's `5V` pin).
 
-**Panel A - use the TJA1050 as the transceiver (works with this firmware):**
-
 | ESP32-S3 | HW-184 | Note |
 |---|---|---|
-| `GPIO4` | TJA1050 `TXD` (pin 1) | 3.3 V logic; add a 74HCT125 if unreliable |
+| `GPIO4` | TJA1050 `TXD` (pin 1) | CAN TX |
 | `GPIO5` | TJA1050 `RXD` (pin 4) via 10k/20k divider | RXD is a 5 V output |
 | `5V` | `VCC` | 5 V |
 | `GND` | `GND` | common ground |
@@ -52,18 +50,6 @@ The HW-184 is a 5 V board (`VCC` = 5 V, from the dev kit's `5V` pin).
 
 The MCP2515 also drives TXD/RXD, so it must be removed (or its pins 1 and 4
 lifted) before the ESP32 can use the transceiver.
-
-**Panel B - use the MCP2515 over SPI (not supported by this firmware):**
-
-| ESP32-S3 | via 74HCT125 (5 V) | HW-184 |
-|---|---|---|
-| `SCK` | yes | `SCK` |
-| `MOSI` | yes | `SI` |
-| `CS` | yes | `CS` |
-| `MISO` | via 10k/20k divider | `SO` |
-| `GND` | - | `GND` |
-
-This needs an MCP2515 driver, which the bridge firmware does not include.
 
 ## Termination
 

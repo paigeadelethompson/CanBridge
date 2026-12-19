@@ -118,11 +118,11 @@ In [3]: Counter(f"{r.can_id:03X}" for r in records).most_common()
 Out[3]: [('123', 5), ('456', 5)]
 
 In [4]: for r in records:
-   ...:     if r.can_id == 0x123:
-   ...:         print(f"{r.timestamp:.3f}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
+   ...:     src = ":".join(f"{b:02x}" for b in r.origin) or "local"
+   ...:     print(f"{r.timestamp:.3f}  {src}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
    ...:
-1797692961.478  123 [3] 00 11 22
-1797692961.478  123 [3] 01 11 22
+1797692961.478  local  123 [3] 00 11 22
+1797692961.478  local  123 [3] 01 11 22
 ...
 
 In [5]: pkt = CAN(identifier=0x123, data=b"\xde\xad\xbe\xef")
@@ -159,9 +159,9 @@ Out[11]:
 poetry run canbridge inject -f modified.pcap --scope all   # 3. replay
 ```
 
-Note that scapy's `rdpcap()`/`wrpcap()` do not understand SocketCAN CAN captures - use the preloaded `PcapReader`/`save_can()` instead. The full workflow is in [`cli/README.md`](cli/README.md).
+Note that scapy's `rdpcap()`/`wrpcap()` do not understand SocketCAN CAN captures - use the preloaded `PcapReader`/`save_can()` instead. The full workflow is in [`cli/README.md`](cli/README.md). `origin` on each record is the ESP-NOW MAC of the bridge node the frame came from - empty for frames seen on this device's own CAN bus.
 
-Capture files written by `dump` use the standard pcap/pcapng encoding for CAN: each record is a Linux **SocketCAN** frame (link type 227) - a 16-byte `struct can_frame` with a 4-byte CAN ID plus flag bits, the DLC and up to 8 data bytes. "SocketCAN" is just the Linux CAN subsystem whose frame layout became the de-facto interchange format; Wireshark and can-utils read it directly. See [`docs/CAN.md`](docs/CAN.md) for the details.
+Capture files written by `dump` use the standard pcap/pcapng encoding for CAN: each record is a Linux **SocketCAN** frame (link type 227) - a 16-byte `struct can_frame` with a 4-byte CAN ID plus flag bits, the DLC and up to 8 data bytes. "SocketCAN" is just the Linux CAN subsystem whose frame layout became the de-facto interchange format; Wireshark and can-utils read it directly. In pcapng captures the source bridge node is recorded too - the origin MAC as the capture interface and as a per-packet `src=<mac>` comment (classic pcap has no field for it). See [`docs/CAN.md`](docs/CAN.md) for the details.
 
 The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/serial.h`](src/serial.h) and mirrored by [`cli/canbridge/protocol.py`](cli/canbridge/protocol.py).
 

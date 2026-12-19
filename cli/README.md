@@ -43,11 +43,12 @@ they appear on the CAN bus behind every other bridge node.
 
 `dump` writes a capture file readable by Wireshark (link type 227, Linux
 SocketCAN frames). The default format is **pcapng**, which records the source
-node of each frame as a separate capture interface (named by its MAC address) -
-the CAN frame itself is never modified. `--format pcap` writes classic pcap for
-older tooling. `--all` also records frames bridged in from other buses; by
-default only frames seen on the local CAN bus are written. `--no-pcap` disables
-file output.
+node of each frame as a separate capture interface (named by its MAC address)
+and as a per-packet comment (`src=<mac>`) - the CAN frame itself is never
+modified. Classic `--format pcap` has no metadata fields, so it cannot carry
+the source. `--all` also records frames bridged in from other buses; by default
+only frames seen on the local CAN bus are written. `--no-pcap` disables file
+output.
 
 ## Example: capture, inspect, modify, replay
 
@@ -68,11 +69,11 @@ In [3]: Counter(f"{r.can_id:03X}" for r in records).most_common()
 Out[3]: [('123', 5), ('456', 5)]
 
 In [4]: for r in records:
-   ...:     if r.can_id == 0x123:
-   ...:         print(f"{r.timestamp:.3f}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
+   ...:     src = ":".join(f"{b:02x}" for b in r.origin) or "local"
+   ...:     print(f"{r.timestamp:.3f}  {src}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
    ...:
-1797692961.478  123 [3] 00 11 22
-1797692961.478  123 [3] 01 11 22
+1797692961.478  local  123 [3] 00 11 22
+1797692961.478  local  123 [3] 01 11 22
 ...
 
 In [5]: pkt = CAN(identifier=0x123, data=b"\xde\xad\xbe\xef")
@@ -114,6 +115,9 @@ poetry run canbridge inject -f modified.pcap --scope all
 Note: scapy's `rdpcap()`/`wrpcap()` do not understand SocketCAN CAN captures
 (link type 227). Use the preloaded `PcapReader` / `save_can()` instead - scapy
 is still there for crafting the `CAN()` packets.
+
+`origin` on each record is the ESP-NOW MAC of the bridge node the frame came
+from - empty for frames seen on this device's own CAN bus.
 
 ## Interactive shell
 

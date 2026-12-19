@@ -27,6 +27,7 @@ PCAPNG_EPB = 0x00000006
 PCAPNG_BOM = 0x1A2B3C4D
 
 OPT_ENDOFOPT = 0
+OPT_COMMENT = 1
 OPT_IF_NAME = 2
 OPT_IF_DESCRIPTION = 3
 OPT_IF_TSRESOL = 9
@@ -161,12 +162,21 @@ class PcapngWriter:
         dlc = min(len(data), 8)
         payload = CAN_FRAME.pack(raw_id, dlc, 0, 0, dlc, bytes(data[:8]).ljust(8, b"\x00"))
         ticks = int(ts * 1_000_000)
+        origin_text = ":".join(f"{b:02x}" for b in origin) if origin else "local"
+        options = _option(OPT_COMMENT, f"src={origin_text}".encode()) + _option(
+            OPT_ENDOFOPT, b""
+        )
         body = (
             struct.pack(
-                "<IIIII", iface, (ticks >> 32) & 0xFFFFFFFF, ticks & 0xFFFFFFFF,
-                len(payload), len(payload),
+                "<IIIII",
+                iface,
+                (ticks >> 32) & 0xFFFFFFFF,
+                ticks & 0xFFFFFFFF,
+                len(payload),
+                len(payload),
             )
             + _pad4(payload)
+            + options
         )
         self._file.write(_block(PCAPNG_EPB, body))
 
@@ -332,6 +342,21 @@ class PcapReader:
                             decoded.origin = bytes(int(byte, 16) for byte in desc.split(":"))
                         except ValueError:
                             pass
+                    # per-packet comment written by PcapngWriter: src=<mac|local>
+                    options = self._parse_options(
+                        body[20 + caplen + ((-caplen) % 4) :]
+                    )
+                    comment = options.get(OPT_COMMENT, b"").decode("utf-8", "replace")
+                    if comment.startswith("src="):
+                        value = comment[4:]
+                        if value == "local":
+                            decoded.origin = b""
+                            decoded.origin_name = ""
+                        elif value.count(":") == 5:
+                            try:
+                                decoded.origin = bytes(int(byte, 16) for byte in value.split(":"))
+                            except ValueError:
+                                pass
                     yield decoded
 
     def close(self) -> None:

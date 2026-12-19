@@ -127,6 +127,10 @@ used by pcap link type **227** (`LINKTYPE_CAN_SOCKETCAN`), which is what
 `canbridge dump` writes (pcapng by default, classic pcap with
 `--format pcap`). Wireshark, `candump`-based tooling and `canplot` can read it.
 
+The pcapng writer also records which bridge node a frame came from: one capture
+interface per node (named by MAC) plus a per-packet comment `src=<mac>` (or
+`src=local`). Classic pcap has no metadata fields for this.
+
 References: <https://en.wikipedia.org/wiki/CAN_bus>,
 <https://www.can-cia.org/>, <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/twai.html>,
 <https://wiki.linuxfoundation.org/networking/socketcan>
