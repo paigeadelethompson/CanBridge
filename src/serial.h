@@ -25,7 +25,9 @@
 //   0x81 INFO         text
 //   0x82 ACK          u8 command, u8 status (0 = ok)
 //   0x83 ERR          text
-//   0x84 CAN          u8 direction, u32 uptime ms, CAN frame (14 bytes)
+//   0x84 CAN          u8 direction, u32 uptime ms, u8 origin mac[6], CAN frame (14 bytes)
+//                     origin mac is all zero for frames from the local bus,
+//                     otherwise the node that bridged the frame in
 //   0x85 LOG          text
 //
 // CAN frame encoding (14 bytes): u32 id LE, u8 flags (bit0 extended, bit1 RTR),
@@ -54,4 +56,5 @@ esp_err_t serial_init(void);
 void serial_start(void);
 
 // Queue a CAN frame event for the host (non-blocking, dropped when full).
-void serial_event_can(uint8_t dir, const twai_message_t *msg);
+// origin is the bridging node's MAC for radio frames, NULL for local frames.
+void serial_event_can(uint8_t dir, const uint8_t origin[6], const twai_message_t *msg);

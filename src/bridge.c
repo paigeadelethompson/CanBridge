@@ -96,10 +96,10 @@ static bool content_seen(uint32_t hash, uint32_t now)
     return seen;
 }
 
-static void dump_enqueue(uint8_t dir, const twai_message_t *msg)
+static void dump_enqueue(uint8_t dir, const uint8_t *origin, const twai_message_t *msg)
 {
     if (s_dump) {
-        serial_event_can(dir, msg);
+        serial_event_can(dir, origin, msg);
     }
 }
 
@@ -111,7 +111,7 @@ void bridge_local_can_rx(const twai_message_t *msg, void *arg)
     if (xQueueSend(s_local_q, msg, 0) != pdTRUE) {
         __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
     }
-    dump_enqueue(SERIAL_CAN_DIR_LOCAL, msg);
+    dump_enqueue(SERIAL_CAN_DIR_LOCAL, NULL, msg);
 }
 
 void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, const twai_message_t *msgs,
@@ -132,7 +132,7 @@ void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, const twai_message_t
         if (xQueueSend(s_radio_q, &msgs[i], 0) != pdTRUE) {
             __atomic_fetch_add(&s_stats.dropped_radio, 1, __ATOMIC_RELAXED);
         }
-        dump_enqueue(SERIAL_CAN_DIR_RADIO, &msgs[i]);
+        dump_enqueue(SERIAL_CAN_DIR_RADIO, origin, &msgs[i]);
     }
 }
 

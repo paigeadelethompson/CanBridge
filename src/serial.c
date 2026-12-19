@@ -105,16 +105,21 @@ static void decode_can(const uint8_t in[14], twai_message_t *msg)
     memcpy(msg->data, &in[6], msg->data_length_code);
 }
 
-void serial_event_can(uint8_t dir, const twai_message_t *msg)
+void serial_event_can(uint8_t dir, const uint8_t origin[6], const twai_message_t *msg)
 {
-    uint8_t payload[5 + 14];
+    uint8_t payload[11 + 14];
     payload[0] = dir;
     uint32_t ms = now_ms();
     payload[1] = ms & 0xFF;
     payload[2] = (ms >> 8) & 0xFF;
     payload[3] = (ms >> 16) & 0xFF;
     payload[4] = (ms >> 24) & 0xFF;
-    encode_can(msg, &payload[5]);
+    if (origin) {
+        memcpy(&payload[5], origin, 6);
+    } else {
+        memset(&payload[5], 0, 6);
+    }
+    encode_can(msg, &payload[11]);
     send_frame(SERIAL_EVT_CAN, payload, sizeof(payload));
 }
 

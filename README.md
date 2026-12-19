@@ -79,7 +79,8 @@ poetry run canbridge set group 2              # bridge group
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
 poetry run canbridge set channel 6            # Wi-Fi channel, 0 = auto
 poetry run canbridge set name node-a
-poetry run canbridge dump -o bus.pcap        # pcap (SocketCAN frames), quiet by default
+poetry run canbridge dump -o bus.pcapng      # pcapng (SocketCAN frames), quiet by default
+poetry run canbridge dump --format pcap     # classic pcap instead
 poetry run canbridge dump --display         # print frames as candump-style lines
 poetry run canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
 poetry run canbridge inject -f bus.pcap     # replay a pcap file onto the bus

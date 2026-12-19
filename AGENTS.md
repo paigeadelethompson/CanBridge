@@ -44,7 +44,7 @@ This machine is FreeBSD. Espressif ships no FreeBSD Xtensa toolchain, so `platfo
 
 ## Protocol
 
-The serial protocol is defined in `src/serial.h` and mirrored in `cli/canbridge/protocol.py`. When changing the wire format, update **both** sides and keep the CAN frame encoding (14 bytes: id, flags, dlc, data) in sync.
+The serial protocol is defined in `src/serial.h` and mirrored in `cli/canbridge/protocol.py`. When changing the wire format, update **both** sides and keep the CAN event layout (direction, uptime, origin MAC, 14-byte CAN frame) in sync.
 
 ## Hardware facts that affect code
 

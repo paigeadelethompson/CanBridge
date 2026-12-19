@@ -37,19 +37,22 @@ poetry run canbridge reboot
 The port can also be set with the `CANBRIDGE_PORT` environment variable. If
 omitted, the CLI tries to pick the CH343/Espressif port automatically.
 
-`dump` writes a pcap file (link type 227, Linux SocketCAN frames) readable by
-Wireshark, `candump` tooling and `canplot`. `--all` also records frames bridged
-in from other buses; by default only frames seen on the local CAN bus are
-written. `--no-pcap` disables file output.
+`dump` writes a capture file readable by Wireshark (link type 227, Linux
+SocketCAN frames). The default format is **pcapng**, which records the source
+node of each frame as a separate capture interface (named after the ESP device,
+with its MAC in the interface description) - the CAN frame itself is never
+modified. `--format pcap` writes classic pcap for older tooling. `--all` also
+records frames bridged in from other buses; by default only frames seen on the
+local CAN bus are written. `--no-pcap` disables file output.
 
 ## Interactive shell
 
 `canbridge shell` starts IPython with these names preloaded:
 
 - `CAN`, `CANFD`, `Packet`, `Raw`, `rdpcap`, `wrpcap` (scapy)
-- `PcapWriter`, `PcapReader` - the SocketCAN pcap reader/writer used by this tool
-- `save_can(path, packets)` - write scapy CAN packets (or `(id, data)` tuples) to a
-  proper SocketCAN pcap
+- `PcapWriter`, `PcapngWriter`, `PcapReader` - the SocketCAN capture reader/writers used by this tool
+- `save_can(path, packets, format="pcap")` - write scapy CAN packets (or `(id, data)`
+  tuples) to a SocketCAN pcap/pcapng file
 - `protocol` - the wire protocol module
 
 Note that scapy's `wrpcap` does not write valid SocketCAN frames for CAN

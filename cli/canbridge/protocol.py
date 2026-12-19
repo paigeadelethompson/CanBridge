@@ -70,20 +70,31 @@ class CanFrame:
     data: bytes
     direction: int = CAN_DIR_LOCAL
     uptime_ms: int = 0
+    origin: bytes = b""  # MAC of the bridging node, empty for local frames
 
     def __str__(self) -> str:
         ident = f"{self.can_id:08X}" if self.extended else f"{self.can_id:03X}"
         payload = "R" if self.rtr else self.data.hex().upper()
-        bus = "can" if self.direction == CAN_DIR_LOCAL else "brg"
-        return f"{bus} {ident}#{payload}"
+        if self.direction == CAN_DIR_LOCAL:
+            return f"can {ident}#{payload}"
+        source = ":".join(f"{b:02x}" for b in self.origin) if self.origin else "?"
+        return f"brg {source} {ident}#{payload}"
 
 
 def decode_can(payload: bytes) -> CanFrame:
-    if len(payload) < 19:
+    # current layout: dir(1) uptime(4) origin(6) frame(14); older firmware
+    # sent dir(1) uptime(4) frame(14)
+    if len(payload) >= 25:
+        origin = bytes(payload[5:11])
+        offset = 11
+    elif len(payload) >= 19:
+        origin = b""
+        offset = 5
+    else:
         raise ValueError("short CAN event")
     direction = payload[0]
     uptime = struct.unpack_from("<I", payload, 1)[0]
-    can_id, flags, dlc, data = struct.unpack_from(CAN_FRAME_STRUCT, payload, 5)
+    can_id, flags, dlc, data = struct.unpack_from(CAN_FRAME_STRUCT, payload, offset)
     return CanFrame(
         can_id=can_id,
         extended=bool(flags & FLAG_EXTD),
@@ -91,6 +102,7 @@ def decode_can(payload: bytes) -> CanFrame:
         data=data[: min(dlc, 8)],
         direction=direction,
         uptime_ms=uptime,
+        origin=origin,
     )
 
 

@@ -12,7 +12,7 @@ from serial.tools import list_ports
 
 from . import __version__, protocol
 from .device import Device, DeviceError
-from .pcap import PcapReader, PcapWriter
+from .pcap import PcapReader, PcapWriter, PcapngWriter
 
 
 def resolve_port(explicit: str | None) -> str:
@@ -108,14 +108,39 @@ def cmd_set(args: argparse.Namespace) -> int:
     return 0
 
 
+def parse_peer_names(text: str) -> dict:
+    """Extract MAC -> node name from the device's `info` output."""
+    names = {}
+    for line in text.splitlines():
+        if not line.startswith("peer="):
+            continue
+        parts = dict(item.split("=", 1) for item in line.split() if "=" in item)
+        try:
+            mac = bytes(int(byte, 16) for byte in parts["peer"].split(":"))
+        except (KeyError, ValueError):
+            continue
+        names[mac] = parts.get("name", "")
+    return names
+
+
 def cmd_dump(args: argparse.Namespace) -> int:
+    fmt = args.format
     path = args.output
     if path is None and not args.no_pcap:
-        path = time.strftime("canbridge-%Y%m%d-%H%M%S.pcap")
+        path = time.strftime(f"canbridge-%Y%m%d-%H%M%S.{fmt}")
 
-    writer = None if args.no_pcap else PcapWriter(path)
+    writer = None
+    if not args.no_pcap:
+        writer = PcapngWriter(path) if fmt == "pcapng" else PcapWriter(path)
+
     saved = 0
     with open_device(args) as dev:
+        names = {}
+        if args.all:
+            try:
+                names = parse_peer_names(dev.info())
+            except DeviceError:
+                pass
         dev.set_dump(True)
         if path:
             print(f"dumping to {path} (Ctrl-C to stop)", file=sys.stderr)
@@ -128,6 +153,8 @@ def cmd_dump(args: argparse.Namespace) -> int:
                             frame.data,
                             extended=frame.extended,
                             rtr=frame.rtr,
+                            origin=frame.origin,
+                            origin_name=names.get(frame.origin, ""),
                         )
                         saved += 1
                     if args.display:
@@ -180,9 +207,10 @@ def cmd_shell(args: argparse.Namespace) -> int:
     except ImportError:
         raise SystemExit("ipython is not installed - run 'poetry install' in cli/")
 
-    def save_can(path: str, packets) -> None:
-        """Write scapy CAN packets or (id, data) tuples to a SocketCAN pcap."""
-        with PcapWriter(path) as writer:
+    def save_can(path: str, packets, format: str = "pcap") -> None:
+        """Write scapy CAN packets or (id, data) tuples to a capture file."""
+        writer_cls = PcapngWriter if format == "pcapng" else PcapWriter
+        with writer_cls(path) as writer:
             for pkt in packets:
                 if hasattr(pkt, "identifier"):
                     flags = int(getattr(pkt, "flags", 0) or 0)
@@ -199,6 +227,7 @@ def cmd_shell(args: argparse.Namespace) -> int:
     namespace: dict = {
         "protocol": protocol,
         "PcapWriter": PcapWriter,
+        "PcapngWriter": PcapngWriter,
         "PcapReader": PcapReader,
         "save_can": save_can,
     }
@@ -220,8 +249,8 @@ def cmd_shell(args: argparse.Namespace) -> int:
 
     print(
         "CAN bridge shell - preloaded: CAN/CANFD, Packet, Raw, rdpcap, wrpcap, "
-        "PcapWriter, PcapReader, save_can, protocol\n"
-        "example: pkts = [CAN(identifier=0x123, data=b'\\xde\\xad')]; save_can('out.pcap', pkts)"
+        "PcapWriter, PcapngWriter, PcapReader, save_can, protocol\n"
+        "example: pkts = [CAN(identifier=0x123, data=b'\\xde\\xad')]; save_can('out.pcapng', pkts, format='pcapng')"
     )
     start_ipython(argv=args.ipython_args, user_ns=namespace)
     return 0
@@ -263,11 +292,19 @@ def main(argv: list[str] | None = None) -> int:
     p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 0..13, name")
     p_set.set_defaults(func=cmd_set)
 
-    p_dump = sub.add_parser("dump", help="stream CAN frames to a pcap file")
-    p_dump.add_argument("-o", "--output", help="pcap file (default: canbridge-<timestamp>.pcap)")
+    p_dump = sub.add_parser("dump", help="stream CAN frames to a capture file")
+    p_dump.add_argument(
+        "-o", "--output", help="capture file (default: canbridge-<timestamp>.<format>)"
+    )
+    p_dump.add_argument(
+        "--format",
+        choices=["pcap", "pcapng"],
+        default="pcapng",
+        help="capture format (default: pcapng; pcapng records the source node per frame)",
+    )
     p_dump.add_argument("--display", action="store_true", help="print frames as they arrive")
     p_dump.add_argument("--all", action="store_true", help="also record frames bridged from other buses")
-    p_dump.add_argument("--no-pcap", action="store_true", help="do not write a pcap file")
+    p_dump.add_argument("--no-pcap", action="store_true", help="do not write a capture file")
     p_dump.set_defaults(func=cmd_dump)
 
     p_inject = sub.add_parser("inject", help="send CAN frames on the local bus (candump syntax)")
