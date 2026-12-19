@@ -236,18 +236,6 @@ clang-format -i src/*.c src/*.h
 
 `.pio/` and the generated `sdkconfig.esp32s3-devkit` are git-ignored.
 
-## FreeBSD note
-
-Espressif does not publish FreeBSD builds of the ESP-IDF Xtensa toolchain, so this project uses the **Linux** builds via FreeBSD's Linux compatibility layer (`linux64`):
-
-- `platformio/toolchain-xtensa-esp-elf` -> `/home/can/toolchains/xtensa-esp-elf` (GCC 14.2)
-- unused ULP/RISC-V toolchain -> `/home/can/toolchains/riscv32-esp-stub`
-- unused ULP toolchain -> `/home/can/toolchains/esp32ulp-stub`
-- unused GDB packages -> `/home/can/toolchains/gdb-stub`, `/home/can/toolchains/riscv-gdb-stub`
-- `intelhex` and `pyserial` are installed for `/usr/local/bin/python3.11` (the interpreter the `pio` launcher uses)
-
-On Linux/macOS/Windows you can delete the `platform_packages` block and let PlatformIO install the official toolchains.
-
 ## Notes
 
 - The board ships with Waveshare's factory demo firmware (Wi-Fi scan, BLE, LED strip and button test). **Flashing this project overwrites it** - back up the flash first if you want to keep it.
