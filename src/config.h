@@ -15,7 +15,6 @@ typedef struct {
     uint8_t group;    // bridge group: only nodes with the same group bridge together
     uint32_t bitrate; // CAN bitrate in bit/s, 0 = auto-detect
     uint8_t channel;  // Wi-Fi channel 1..13
-    uint8_t key[16];  // ESP-NOW encryption key (LMK)
 } bridge_config_t;
 
 extern bridge_config_t g_config;

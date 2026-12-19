@@ -235,16 +235,6 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
         send_ack(type, err == ESP_OK ? 0 : 1);
         break;
     }
-    case SERIAL_CMD_SET_KEY: {
-        if (len < 16) {
-            send_ack(type, 1);
-            return;
-        }
-        memcpy(g_config.key, payload, 16);
-        config_save();
-        send_ack(type, 0);
-        break;
-    }
     case SERIAL_CMD_GET_INFO:
         send_info();
         break;

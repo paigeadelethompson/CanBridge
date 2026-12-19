@@ -116,14 +116,6 @@ def cmd_set(args: argparse.Namespace) -> int:
             if not 1 <= channel <= 13:
                 raise SystemExit("channel must be 1..13")
             dev.set_channel(channel)
-        elif args.key == "key":
-            try:
-                key = bytes.fromhex(args.value)
-            except ValueError:
-                raise SystemExit("key must be a hex string, e.g. fade69deaf")
-            if len(key) > 16:
-                raise SystemExit("key is at most 16 bytes (32 hex digits)")
-            dev.set_key(key.ljust(16, b"\x00"))
         print(f"{args.key} updated")
     return 0
 
@@ -287,11 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mac", help="print the device MAC address").set_defaults(func=cmd_mac)
 
     p_set = sub.add_parser("set", help="change a setting")
-    p_set.add_argument("key", choices=["group", "bitrate", "channel", "key"])
-    p_set.add_argument(
-        "value",
-        help="group 0..255, bitrate kbit/s or 'auto', channel 1..13, key hex (padded to 16 bytes)",
-    )
+    p_set.add_argument("key", choices=["group", "bitrate", "channel"])
+    p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 1..13")
     p_set.set_defaults(func=cmd_set)
 
     p_dump = sub.add_parser("dump", help="stream CAN frames to a capture file")

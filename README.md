@@ -88,7 +88,6 @@ poetry run canbridge info                     # config, counters, CAN state
 poetry run canbridge set group 2              # bridge group
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
 poetry run canbridge set channel 6            # Wi-Fi channel 1..13
-poetry run canbridge set key fade69deaf     # ESP-NOW encryption key (hex, padded to 16 bytes)
 poetry run canbridge mac                    # print the device MAC address
 poetry run canbridge dump -o bus.pcapng      # pcapng (SocketCAN frames), quiet by default
 poetry run canbridge dump --format pcap     # classic pcap instead

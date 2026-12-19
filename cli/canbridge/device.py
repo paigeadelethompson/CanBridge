@@ -130,11 +130,6 @@ class Device:
     def set_channel(self, channel: int) -> None:
         self.command(protocol.CMD_SET_CHANNEL, bytes([channel]))
 
-    def set_key(self, key: bytes) -> None:
-        if len(key) != 16:
-            raise ValueError("the ESP-NOW key must be 16 bytes")
-        self.command(protocol.CMD_SET_KEY, key)
-
     def set_dump(self, on: bool) -> None:
         self.command(protocol.CMD_DUMP, bytes([1 if on else 0]))
 
