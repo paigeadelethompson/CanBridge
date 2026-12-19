@@ -110,9 +110,29 @@ poetry run canbridge shell                   # 2. inspect / craft (scapy preload
 ```
 
 ```python
-records = list(PcapReader("bus.pcapng"))          # parsed SocketCAN frames
-pkt = CAN(identifier=0x123, data=bytes.fromhex("DEADBEEF"))
-save_can("modified.pcap", [pkt])                  # write a replayable capture
+# what is on the bus?
+from collections import Counter
+records = list(PcapReader("bus.pcapng"))
+Counter(f"{r.can_id:03X}" for r in records).most_common()
+
+# one message in detail - timestamp, ID, payload
+for r in records:
+    if r.can_id == 0x123:
+        print(f"{r.timestamp:.3f}  {r.can_id:03X} [{len(r.data)}] {r.data.hex(' ').upper()}")
+
+# craft a modified frame with scapy:
+# 11-bit id (standard) ...
+pkt = CAN(identifier=0x123, data=b"\xde\xad\xbe\xef")
+pkt.show()
+# ... 29-bit id: flags=4, remote frame: flags=2
+ext = CAN(identifier=0x18FF50E5, flags=4, data=b"\x01")
+
+# write a replayable capture
+save_can("modified.pcap", [pkt, ext])
+
+# or rewrite every frame of one ID from the capture (e.g. zero a byte)
+save_can("modified.pcap", [(r.can_id, r.data[:1] + b"\x00" + r.data[2:])
+                          for r in records if r.can_id == 0x123])
 ```
 
 ```sh
