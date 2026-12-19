@@ -102,6 +102,25 @@ poetry run canbridge reboot
 
 Use `--port /dev/cuaU2` (or `CANBRIDGE_PORT`) if the port is not auto-detected.
 
+Capture, tweak and replay:
+
+```sh
+poetry run canbridge dump -o bus.pcapng      # 1. capture
+poetry run canbridge shell                   # 2. inspect / craft (scapy preloaded)
+```
+
+```python
+records = list(PcapReader("bus.pcapng"))          # parsed SocketCAN frames
+pkt = CAN(identifier=0x123, data=bytes.fromhex("DEADBEEF"))
+save_can("modified.pcap", [pkt])                  # write a replayable capture
+```
+
+```sh
+poetry run canbridge inject -f modified.pcap --scope all   # 3. replay
+```
+
+Note that scapy's `rdpcap()`/`wrpcap()` do not understand SocketCAN CAN captures - use the preloaded `PcapReader`/`save_can()` instead. The full workflow is in [`cli/README.md`](cli/README.md).
+
 Capture files written by `dump` use the standard pcap/pcapng encoding for CAN: each record is a Linux **SocketCAN** frame (link type 227) - a 16-byte `struct can_frame` with a 4-byte CAN ID plus flag bits, the DLC and up to 8 data bytes. "SocketCAN" is just the Linux CAN subsystem whose frame layout became the de-facto interchange format; Wireshark and can-utils read it directly. See [`docs/CAN.md`](docs/CAN.md) for the details.
 
 The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/serial.h`](src/serial.h) and mirrored by [`cli/canbridge/protocol.py`](cli/canbridge/protocol.py).
