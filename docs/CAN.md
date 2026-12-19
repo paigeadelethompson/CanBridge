@@ -100,7 +100,7 @@ Error types: bit error, stuff error, CRC error, form error, ACK error.
 | Transceiver | standard | FD-capable required |
 
 The ESP32-S3 TWAI controller is **classic CAN only** (CAN 2.0B) - it cannot do
-CAN FD. The MCP2515 on the HW-184 is also classic CAN.
+CAN FD.
 
 ## What is TWAI?
 
@@ -113,21 +113,19 @@ microcontroller you already have.
   CRC, error counters, bus-off recovery, acceptance filters and RX/TX queues.
 - It only produces/consumes **logic-level** TX/RX signals - it does not drive
   the differential bus itself.
-- A **transceiver** is still required (e.g. the SN65HVD230 on the WCMCU-230, or
-  the TJA1050 on the HW-184) to turn those logic signals into `CAN_H`/`CAN_L`.
+- A **transceiver** is still required (e.g. the SN65HVD230 on the WCMCU-230)
+  to turn those logic signals into `CAN_H`/`CAN_L`.
 
-So with the WCMCU-230 or HW-184 you already have everything: TWAI inside the
-ESP32-S3 plus a transceiver module outside it. The MCP2515 on the HW-184 is a
-second, independent CAN controller (SPI-attached) - the bridge firmware does
-not need it.
+So with the WCMCU-230 you already have everything: TWAI inside the ESP32-S3
+plus a transceiver module outside it.
 
 ## On the ESP32-S3
 
 - The S3 has the **TWAI** controller built in - it produces/consumes logic-level
   signals, not bus levels.
 - A **transceiver** is required (SN65HVD230, TJA1050, MCP2551...) to drive
-  `CAN_H`/`CAN_L`. This board has none; see the README for the HW-184 and
-  WCMCU-230 wiring.
+  `CAN_H`/`CAN_L`. This board has none; see the README for the WCMCU-230
+  wiring.
 - Wiring in this project: `GPIO4` = CAN TX → transceiver TXD/CTX,
   `GPIO5` = CAN RX ← transceiver RXD/CRX.
 - ESP-IDF driver: `driver/twai.h` (`twai_driver_install`, `twai_receive`,

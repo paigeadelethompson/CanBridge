@@ -52,20 +52,14 @@ On Linux these are usually `/dev/ttyACM*` (native) and `/dev/ttyUSB*` (CH343); o
 ## CAN transceivers
 
 - The **ESP32-S3 chip** contains the **TWAI** CAN controller, but the **board has no CAN transceiver** - add one. TWAI ("Two-Wire Automotive Interface") is just Espressif's name for the CAN controller built into the chip - no extra module to buy, it is already inside the ESP32-S3 you have.
-- **HW-184**: MCP2515 CAN controller + TJA1050 transceiver on SPI, designed for 5 V systems.
 - **WCMCU-230**: CAN transceiver module (typically SN65HVD230, 3.3 V). Check the chip markings: an SN65HVD230 connects directly to the ESP32-S3.
 
-Wiring options:
+Wiring:
 
-1. **WCMCU-230 as the transceiver (if SN65HVD230, 3.3 V)** - recommended:
-   - S3 `GPIO4` -> module `CTX/TXD`, S3 `GPIO5` <- module `CRX/RXD`
-   - 3.3 V -> VCC, GND -> GND, CAN_H/CAN_L -> bus
-2. **HW-184 as an SPI CAN controller** (a second, independent CAN channel): the module is 5 V, so level-shift the SPI lines (5 V MISO needs a divider).
-3. **HW-184 only as a TJA1050 transceiver**: possible, but the TJA1050 is 5 V - its RXD output needs a level shifter/divider before the S3. Prefer the WCMCU-230.
+- S3 `GPIO4` -> module `CTX/TXD`, S3 `GPIO5` <- module `CRX/RXD`
+- 3.3 V -> VCC, GND -> GND, CAN_H/CAN_L -> bus
 
 ![WCMCU-230 wiring](docs/img/wiring-wcmcu230.svg)
-
-![HW-184 wiring](docs/img/wiring-hw184.svg)
 
 ![CAN termination](docs/img/termination.svg)
 

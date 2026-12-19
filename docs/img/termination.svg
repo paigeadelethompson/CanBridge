@@ -41,6 +41,6 @@
     <text x="590" y="238" text-anchor="middle" font-size="12" fill="#222">node</text>
   </g>
 
-  <text x="430" y="292" text-anchor="middle" font-size="12" fill="#555">Many transceiver modules (HW-184, WCMCU-230) already have a 120 Ω resistor onboard - check before adding another.</text>
+  <text x="430" y="292" text-anchor="middle" font-size="12" fill="#555">Many transceiver modules (e.g. the WCMCU-230) already have a 120 Ω resistor onboard - check before adding another.</text>
   <text x="430" y="312" text-anchor="middle" font-size="12" fill="#555">Keep stubs short (a few cm at 500 kbit/s) and use one common ground reference.</text>
 </svg>

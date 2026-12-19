@@ -34,23 +34,6 @@ simply broadcast and filter by group.
 This is the simplest option: no level shifting. Check the markings on your
 module - if it is the SN65HVD230 variant this table applies directly.
 
-## HW-184 (MCP2515 + TJA1050, 5 V)
-
-![HW-184 wiring](img/wiring-hw184.svg)
-
-The HW-184 is a 5 V board (`VCC` = 5 V, from the dev kit's `5V` pin).
-
-| ESP32-S3 | HW-184 | Note |
-|---|---|---|
-| `GPIO4` | TJA1050 `TXD` (pin 1) | CAN TX |
-| `GPIO5` | TJA1050 `RXD` (pin 4) via 10k/20k divider | RXD is a 5 V output |
-| `5V` | `VCC` | 5 V |
-| `GND` | `GND` | common ground |
-| - | TJA1050 `S` (pin 8) → GND | high-speed mode |
-
-The MCP2515 also drives TXD/RXD, so it must be removed (or its pins 1 and 4
-lifted) before the ESP32 can use the transceiver.
-
 ## Termination
 
 ![Termination](img/termination.svg)
