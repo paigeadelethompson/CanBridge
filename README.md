@@ -71,20 +71,21 @@ Wiring options:
 The device has no REPL; everything is driven from the Python CLI in [`cli/`](cli/README.md) over the CH343 serial port:
 
 ```sh
-cd cli && poetry install
+cd cli
+poetry install
 
-canbridge info                     # config, peers, counters
-canbridge set group 2              # bridge group
-canbridge set bitrate 250         # kbit/s, or 'auto'
-canbridge set channel 6          # Wi-Fi channel, 0 = auto
-canbridge set name node-a
-canbridge dump -o bus.pcap       # pcap (SocketCAN frames), quiet by default
-canbridge dump --display        # print frames as candump-style lines
-canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
-canbridge inject -f bus.pcap    # replay a pcap file onto the bus
-canbridge shell                # IPython with scapy + pcap helpers preloaded
-canbridge stats
-canbridge reboot
+poetry run canbridge info                     # config, peers, counters
+poetry run canbridge set group 2              # bridge group
+poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
+poetry run canbridge set channel 6            # Wi-Fi channel, 0 = auto
+poetry run canbridge set name node-a
+poetry run canbridge dump -o bus.pcap        # pcap (SocketCAN frames), quiet by default
+poetry run canbridge dump --display         # print frames as candump-style lines
+poetry run canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
+poetry run canbridge inject -f bus.pcap     # replay a pcap file onto the bus
+poetry run canbridge shell                 # IPython with scapy + pcap helpers preloaded
+poetry run canbridge stats
+poetry run canbridge reboot
 ```
 
 Use `--port /dev/cuaU2` (or `CANBRIDGE_PORT`) if the port is not auto-detected.

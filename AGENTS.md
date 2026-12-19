@@ -17,8 +17,8 @@ Each device sits on one CAN bus; nodes with the same group merge their buses int
 pio run                                      # build firmware (must pass)
 pio run -t upload                            # flash
 pio run -t monitor                           # raw serial (binary protocol)
-(cd cli && poetry install)                   # host CLI dependencies (once)
-(cd cli && poetry run canbridge --help)      # host CLI
+cd cli && poetry install                     # host CLI dependencies (once)
+cd cli && poetry run canbridge --help        # host CLI
 ```
 
 - Upload/monitor and the bridge protocol use the **CH343** port (`/dev/cuaU*` on FreeBSD, `/dev/ttyUSB*` on Linux). The other port is the S3 native USB.

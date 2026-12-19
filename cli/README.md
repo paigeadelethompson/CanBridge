@@ -16,19 +16,22 @@ poetry install        # or: pip install .
 ## Usage
 
 ```sh
-canbridge --port /dev/cuaU2 info
-canbridge set group 2
-canbridge set bitrate 250          # kbit/s, or 'auto'
-canbridge set channel 6           # 0 = auto
-canbridge set name node-a
-canbridge dump -o bus.pcap        # quiet by default
-canbridge dump --display         # print frames instead
-canbridge inject 123#DEADBEEF     # candump syntax
-canbridge inject 12345678#R      # 8 hex digits = extended id, R = remote frame
-canbridge inject -f bus.pcap     # replay a pcap file onto the bus
-canbridge shell                 # IPython with scapy preloaded
-canbridge stats
-canbridge reboot
+cd cli
+poetry install
+
+poetry run canbridge --port /dev/cuaU2 info
+poetry run canbridge set group 2
+poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
+poetry run canbridge set channel 6            # 0 = auto
+poetry run canbridge set name node-a
+poetry run canbridge dump -o bus.pcap        # quiet by default
+poetry run canbridge dump --display         # print frames instead
+poetry run canbridge inject 123#DEADBEEF     # candump syntax
+poetry run canbridge inject 12345678#R       # 8 hex digits = extended id, R = remote frame
+poetry run canbridge inject -f bus.pcap      # replay a pcap file onto the bus
+poetry run canbridge shell                  # IPython with scapy preloaded
+poetry run canbridge stats
+poetry run canbridge reboot
 ```
 
 The port can also be set with the `CANBRIDGE_PORT` environment variable. If
