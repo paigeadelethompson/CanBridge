@@ -54,9 +54,3 @@ lifted) before the ESP32 can use the transceiver.
 ## Termination
 
 ![Termination](img/termination.svg)
-
-- One 120 Ω resistor at each physical end of the bus (two total), never one
-  per node.
-- Many transceiver modules already have a 120 Ω resistor onboard - check
-  before adding another.
-- Keep stubs short (a few cm at 500 kbit/s) and share one ground reference.

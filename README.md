@@ -51,7 +51,7 @@ On Linux these are usually `/dev/ttyACM*` (native) and `/dev/ttyUSB*` (CH343); o
 
 ## CAN transceivers
 
-- The **ESP32-S3 chip** contains the **TWAI** CAN controller, but the **board has no CAN transceiver** - add one and terminate the bus (120 Ω at each end). TWAI ("Two-Wire Automotive Interface") is just Espressif's name for the CAN controller built into the chip - no extra module to buy, it is already inside the ESP32-S3 you have.
+- The **ESP32-S3 chip** contains the **TWAI** CAN controller, but the **board has no CAN transceiver** - add one. TWAI ("Two-Wire Automotive Interface") is just Espressif's name for the CAN controller built into the chip - no extra module to buy, it is already inside the ESP32-S3 you have.
 - **HW-184**: MCP2515 CAN controller + TJA1050 transceiver on SPI, designed for 5 V systems.
 - **WCMCU-230**: CAN transceiver module (typically SN65HVD230, 3.3 V). Check the chip markings: an SN65HVD230 connects directly to the ESP32-S3.
 

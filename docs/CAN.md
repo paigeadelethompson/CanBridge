@@ -30,7 +30,8 @@ Key properties:
 - Two wires: `CAN_H` and `CAN_L`, plus a common ground reference.
 - **120 Ω termination at each end of the bus** (two terminations total, not
   per node). Many transceiver modules have a 120 Ω resistor already - check
-  before adding another.
+  before adding one. A car's bus is already terminated - when tapping into it,
+  do not add another resistor.
 - Keep stubs short (a few cm at 500 kbit/s).
 
 Bitrate limits cable length (ISO 11898-2 nominal values):
