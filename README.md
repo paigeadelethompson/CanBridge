@@ -114,8 +114,11 @@ The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/se
 │   └── canbridge
 │       ├── protocol.py     # wire format, shared with src/serial.h
 │       ├── device.py       # serial transport and device API
-│       ├── pcap.py         # pcap writer (LINKTYPE_CAN_SOCKETCAN)
+│       ├── pcap.py         # pcap/pcapng reader and writer (SocketCAN)
 │       └── cli.py          # argparse entry point
+├── docs
+│   ├── CAN.md              # CAN bus background notes
+│   └── ESP-NOW.md          # ESP-NOW background notes
 ├── .clang-format
 ├── .gitignore
 ├── README.md
