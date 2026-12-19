@@ -38,6 +38,9 @@ EVT_LOG = 0x85
 CAN_DIR_LOCAL = 0
 CAN_DIR_RADIO = 1
 
+INJECT_SCOPE_LOCAL = 0  # put the frame on the local CAN bus only
+INJECT_SCOPE_ALL = 1    # also forward it over ESP-NOW to every bridge node
+
 FLAG_EXTD = 0x01
 FLAG_RTR = 0x02
 

@@ -93,6 +93,7 @@ poetry run canbridge dump -o bus.pcapng      # pcapng (SocketCAN frames), quiet 
 poetry run canbridge dump --format pcap     # classic pcap instead
 poetry run canbridge dump --display         # print frames as candump-style lines
 poetry run canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
+poetry run canbridge inject 123#DEADBEEF --scope all  # ...and to every bridge node
 poetry run canbridge inject -f bus.pcap     # replay a pcap file onto the bus
 poetry run canbridge shell                 # IPython with scapy + pcap helpers preloaded
 poetry run canbridge stats

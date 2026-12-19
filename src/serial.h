@@ -25,7 +25,8 @@
 //   0x04 reserved
 //   0x05 GET_INFO     -
 //   0x06 DUMP         u8 (0/1)
-//   0x07 INJECT       CAN frame (14 bytes)
+//   0x07 INJECT       CAN frame (14 bytes), u8 scope (0 = local bus only,
+//                     1 = also forward over ESP-NOW to every bridge node)
 //   0x08 STATS_RESET  -
 //   0x09 REBOOT       -
 // Device -> host events:
@@ -53,6 +54,9 @@
 #define SERIAL_CMD_INJECT 0x07
 #define SERIAL_CMD_STATS_RESET 0x08
 #define SERIAL_CMD_REBOOT 0x09
+
+#define SERIAL_INJECT_SCOPE_LOCAL 0
+#define SERIAL_INJECT_SCOPE_ALL 1
 
 #define SERIAL_EVT_INFO 0x81
 #define SERIAL_EVT_ACK 0x82

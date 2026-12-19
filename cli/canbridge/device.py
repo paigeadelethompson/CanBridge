@@ -133,10 +133,10 @@ class Device:
     def set_dump(self, on: bool) -> None:
         self.command(protocol.CMD_DUMP, bytes([1 if on else 0]))
 
-    def inject(self, frame: protocol.CanFrame) -> None:
+    def inject(self, frame: protocol.CanFrame, scope: int = protocol.INJECT_SCOPE_LOCAL) -> None:
         payload = protocol.encode_can(
             frame.can_id, frame.data, extended=frame.extended, rtr=frame.rtr
-        )
+        ) + bytes([scope])
         self.command(protocol.CMD_INJECT, payload)
 
     def reset_stats(self) -> None:

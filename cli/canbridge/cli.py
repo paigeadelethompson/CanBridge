@@ -179,9 +179,12 @@ def cmd_inject(args: argparse.Namespace) -> int:
     if not frames:
         raise SystemExit("nothing to inject: give frames or --file")
 
+    scope = (
+        protocol.INJECT_SCOPE_ALL if args.scope == "all" else protocol.INJECT_SCOPE_LOCAL
+    )
     with open_device(args) as dev:
         for index, frame in enumerate(frames, 1):
-            dev.inject(frame)
+            dev.inject(frame, scope=scope)
             if not args.quiet:
                 print(f"sent {frame}")
             elif index % 100 == 0:
@@ -304,6 +307,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_inject.add_argument("-f", "--file", help="inject frames read from a pcap file")
     p_inject.add_argument("-q", "--quiet", action="store_true", help="only print a summary")
+    p_inject.add_argument(
+        "--scope",
+        choices=["local", "all"],
+        default="local",
+        help="local: only this CAN bus (default); all: also forward to every bridge node",
+    )
     p_inject.set_defaults(func=cmd_inject)
 
     p_shell = sub.add_parser(

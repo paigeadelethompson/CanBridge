@@ -183,6 +183,15 @@ static void bridge_can_tx_task(void *arg)
     }
 }
 
+void bridge_forward_to_radio(const twai_message_t *msg)
+{
+    if (xQueueSend(s_local_q, msg, 0) != pdTRUE) {
+        __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
+        return;
+    }
+    leds_signal(LED_ACTIVITY_LINK);
+}
+
 esp_err_t bridge_init(void)
 {
     s_local_q = xQueueCreate(BRIDGE_QUEUE_LEN, sizeof(twai_message_t));

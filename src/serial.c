@@ -254,6 +254,9 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
         twai_message_t msg;
         decode_can(payload, &msg);
         bool ok = can_transmit(&msg, 10);
+        if (len >= 15 && payload[14] == SERIAL_INJECT_SCOPE_ALL) {
+            bridge_forward_to_radio(&msg);
+        }
         send_ack(type, ok ? 0 : 1);
         break;
     }

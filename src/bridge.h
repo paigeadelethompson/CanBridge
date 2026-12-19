@@ -29,6 +29,8 @@ esp_err_t bridge_init(void);
 void bridge_local_can_rx(const twai_message_t *msg, void *arg);
 void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, const twai_message_t *msgs,
                      uint8_t count);
+// Put a locally generated frame on the ESP-NOW side as well (inject --scope all).
+void bridge_forward_to_radio(const twai_message_t *msg);
 void bridge_get_stats(bridge_stats_t *out);
 void bridge_reset_stats(void);
 void bridge_set_dump(bool on);
