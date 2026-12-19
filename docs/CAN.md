@@ -101,6 +101,25 @@ Error types: bit error, stuff error, CRC error, form error, ACK error.
 The ESP32-S3 TWAI controller is **classic CAN only** (CAN 2.0B) - it cannot do
 CAN FD. The MCP2515 on the HW-184 is also classic CAN.
 
+## What is TWAI?
+
+**TWAI** stands for **Two-Wire Automotive Interface** - Espressif's name for
+the CAN 2.0 controller built into the ESP32-S3 (and other ESP32 chips). It is
+not a separate module or chip you buy: it is a peripheral inside the
+microcontroller you already have.
+
+- It implements the CAN protocol controller: framing, bit timing, arbitration,
+  CRC, error counters, bus-off recovery, acceptance filters and RX/TX queues.
+- It only produces/consumes **logic-level** TX/RX signals - it does not drive
+  the differential bus itself.
+- A **transceiver** is still required (e.g. the SN65HVD230 on the WCMCU-230, or
+  the TJA1050 on the HW-184) to turn those logic signals into `CAN_H`/`CAN_L`.
+
+So with the WCMCU-230 or HW-184 you already have everything: TWAI inside the
+ESP32-S3 plus a transceiver module outside it. The MCP2515 on the HW-184 is a
+second, independent CAN controller (SPI-attached) - the bridge firmware does
+not need it.
+
 ## On the ESP32-S3
 
 - The S3 has the **TWAI** controller built in - it produces/consumes logic-level
