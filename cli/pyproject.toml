@@ -1,0 +1,18 @@
+[tool.poetry]
+name = "canbridge"
+version = "0.1.0"
+description = "Host CLI for the ESP32-S3 CAN bridge firmware (settings, pcap dump, injection)"
+authors = ["CAN bridge project"]
+readme = "README.md"
+packages = [{ include = "canbridge" }]
+
+[tool.poetry.dependencies]
+python = ">=3.9"
+pyserial = ">=3.5"
+
+[tool.poetry.scripts]
+canbridge = "canbridge.cli:main"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"

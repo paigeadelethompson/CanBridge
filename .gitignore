@@ -7,6 +7,17 @@ sdkconfig.esp32s3-devkit
 # Compilation database
 compile_commands.json
 
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+cli/dist/
+cli/*.egg-info/
+poetry.lock
+
+# Captured CAN traffic
+*.pcap
+
 # Editors and OS noise
 .vscode/
 .idea/

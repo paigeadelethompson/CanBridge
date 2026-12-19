@@ -8,7 +8,9 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 
 # ---- Console / logging ----
-CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+# No IDF console: UART0 is owned by the serial protocol (serial.c), which also
+# forwards ESP_LOG output to the host as framed log events.
+CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # ---- Flash: 4 MB (reported by the ROM boot log) ----
@@ -16,3 +18,6 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 
 # ---- Main task ----
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# ---- FreeRTOS: 1 ms tick for low-latency batching ----
+CONFIG_FREERTOS_HZ=1000

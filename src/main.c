@@ -1,43 +1,34 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-#include "esp_chip_info.h"
-#include "esp_flash.h"
-#include "esp_heap_caps.h"
+#include "bridge.h"
+#include "can.h"
+#include "config.h"
 #include "esp_log.h"
-#include "esp_psram.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "link.h"
+#include "serial.h"
 
-static const char *TAG = "app";
+static const char *TAG = "main";
 
 void app_main(void)
 {
-    esp_chip_info_t chip;
-    esp_chip_info(&chip);
+    setvbuf(stdout, NULL, _IONBF, 0);
 
-    uint32_t flash_size = 0;
-    esp_flash_get_size(NULL, &flash_size);
+    ESP_ERROR_CHECK(serial_init());
+    ESP_LOGI(TAG, "CAN bridge starting");
 
-    ESP_LOGI(TAG, "ESP32-S3, %d core(s), chip revision v%d.%d", chip.cores, chip.revision / 100,
-             chip.revision % 100);
-    ESP_LOGI(TAG, "Flash:  %" PRIu32 " MB", flash_size / (1024 * 1024));
+    ESP_ERROR_CHECK(config_init());
+    ESP_ERROR_CHECK(bridge_init());
+    ESP_ERROR_CHECK(can_init(g_config.bitrate));
+    ESP_ERROR_CHECK(link_init());
 
-    if (esp_psram_is_initialized()) {
-        ESP_LOGI(TAG, "PSRAM:  %u MB (initialized)",
-                 (unsigned)(esp_psram_get_size() / (1024 * 1024)));
-    } else {
-        ESP_LOGI(TAG, "PSRAM:  not initialized");
-    }
+    can_set_rx_callback(bridge_local_can_rx, NULL);
+    link_set_rx_callback(bridge_radio_rx);
 
-    ESP_LOGI(TAG, "Heap:   %u bytes internal free, %u bytes PSRAM free",
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    can_start();
+    link_start();
+    serial_start();
 
-    uint32_t tick = 0;
-    while (true) {
-        ESP_LOGI(TAG, "tick %" PRIu32 ", free heap %u bytes", tick++,
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_DEFAULT));
-        vTaskDelay(pdMS_TO_TICKS(5000));
-    }
+    ESP_LOGI(TAG, "ready: bitrate=%" PRIu32 " channel=%u group=%u", can_get_bitrate(),
+             link_get_channel(), link_get_group());
 }

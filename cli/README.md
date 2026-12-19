@@ -1,0 +1,36 @@
+# canbridge CLI
+
+Host-side command line tool for the ESP32-S3 CAN bridge firmware. Talks to the
+device over the USB serial port (the CH343 port) using the framed binary
+protocol defined in `../src/serial.h`.
+
+## Install
+
+```sh
+cd cli
+poetry install        # or: pip install .
+```
+
+## Usage
+
+```sh
+canbridge --port /dev/cuaU2 info
+canbridge set group 2
+canbridge set bitrate 250          # kbit/s, or 'auto'
+canbridge set channel 6           # 0 = auto
+canbridge set name node-a
+canbridge dump -o bus.pcap        # quiet by default
+canbridge dump --display         # print frames instead
+canbridge inject 123#DEADBEEF     # candump syntax
+canbridge inject 12345678#R      # 8 hex digits = extended id, R = remote frame
+canbridge stats
+canbridge reboot
+```
+
+The port can also be set with the `CANBRIDGE_PORT` environment variable. If
+omitted, the CLI tries to pick the CH343/Espressif port automatically.
+
+`dump` writes a pcap file (link type 227, Linux SocketCAN frames) readable by
+Wireshark, `candump` tooling and `canplot`. `--all` also records frames bridged
+in from other buses; by default only frames seen on the local CAN bus are
+written. `--no-pcap` disables file output.

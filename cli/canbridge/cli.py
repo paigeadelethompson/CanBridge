@@ -1,0 +1,218 @@
+"""Command line entry point for the CAN bridge host tool."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+import serial
+from serial.tools import list_ports
+
+from . import __version__, protocol
+from .device import Device, DeviceError
+from .pcap import PcapWriter
+
+
+def resolve_port(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    env = os.environ.get("CANBRIDGE_PORT")
+    if env:
+        return env
+
+    ports = list(list_ports.comports())
+
+    def score(port) -> int:
+        text = " ".join(
+            filter(None, [port.manufacturer, port.product, port.description, port.hwid])
+        ).lower()
+        if "ch343" in text or "1a86" in text:
+            return 2
+        if "espressif" in text or "303a" in text:
+            return 1
+        return 0
+
+    ports.sort(key=score, reverse=True)
+    if ports and score(ports[0]) > 0:
+        return ports[0].device
+    if len(ports) == 1:
+        return ports[0].device
+    available = ", ".join(p.device for p in ports) or "none"
+    raise SystemExit(f"cannot determine serial port; use --port (available: {available})")
+
+
+def open_device(args: argparse.Namespace) -> Device:
+    return Device(resolve_port(args.port), baud=args.baud)
+
+
+def parse_can_frame(text: str) -> protocol.CanFrame:
+    if "#" not in text:
+        raise argparse.ArgumentTypeError("expected <id>#<data>, e.g. 123#DEADBEEF")
+    id_part, data_part = text.split("#", 1)
+    try:
+        can_id = int(id_part, 16)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid CAN id '{id_part}'")
+
+    extended = len(id_part) > 3
+    rtr = data_part.upper().startswith("R")
+    if rtr:
+        data = b""
+    else:
+        try:
+            data = bytes.fromhex(data_part)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"invalid CAN data '{data_part}'")
+    if len(data) > 8:
+        raise argparse.ArgumentTypeError("CAN classic data is at most 8 bytes")
+    if extended and can_id > 0x1FFFFFFF:
+        raise argparse.ArgumentTypeError("extended CAN id out of range")
+    if not extended and can_id > 0x7FF:
+        raise argparse.ArgumentTypeError("standard CAN id out of range (use 8 hex digits for extended)")
+
+    return protocol.CanFrame(can_id=can_id, extended=extended, rtr=rtr, data=data)
+
+
+def cmd_info(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        print(dev.info())
+    return 0
+
+
+def cmd_set(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        if args.key == "group":
+            group = int(args.value, 0)
+            if not 0 <= group <= 255:
+                raise SystemExit("group must be 0..255")
+            dev.set_group(group)
+        elif args.key == "bitrate":
+            bitrate = 0 if args.value == "auto" else int(args.value, 0) * 1000
+            if bitrate < 0:
+                raise SystemExit("bitrate must be a positive number of kbit/s, or 'auto'")
+            dev.set_bitrate(bitrate)
+            if bitrate:
+                print(f"CAN bitrate set to {bitrate // 1000} kbit/s")
+            else:
+                print("CAN bitrate set to auto")
+        elif args.key == "channel":
+            channel = int(args.value, 0)
+            if not 0 <= channel <= 13:
+                raise SystemExit("channel must be 0 (auto) or 1..13")
+            dev.set_channel(channel)
+        elif args.key == "name":
+            dev.set_name(args.value)
+        print(f"{args.key} updated")
+    return 0
+
+
+def cmd_dump(args: argparse.Namespace) -> int:
+    path = args.output
+    if path is None and not args.no_pcap:
+        path = time.strftime("canbridge-%Y%m%d-%H%M%S.pcap")
+
+    writer = None if args.no_pcap else PcapWriter(path)
+    saved = 0
+    with open_device(args) as dev:
+        dev.set_dump(True)
+        if path:
+            print(f"dumping to {path} (Ctrl-C to stop)", file=sys.stderr)
+        try:
+            while True:
+                for frame in dev.can_frames(0.5):
+                    if writer and (args.all or frame.direction == protocol.CAN_DIR_LOCAL):
+                        writer.write(
+                            frame.can_id,
+                            frame.data,
+                            extended=frame.extended,
+                            rtr=frame.rtr,
+                        )
+                        saved += 1
+                    if args.display:
+                        print(frame, flush=True)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            try:
+                dev.set_dump(False)
+            except Exception:
+                pass
+            if writer:
+                writer.close()
+    if path:
+        print(f"saved {saved} frames to {path}", file=sys.stderr)
+    return 0
+
+
+def cmd_inject(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        for frame in args.frames:
+            dev.inject(frame)
+            print(f"sent {frame}")
+    return 0
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        text = dev.info()
+    for line in text.splitlines():
+        if line.startswith(("stats=", "can_state=")):
+            print(line)
+    return 0
+
+
+def cmd_reboot(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        dev.reboot()
+    print("device rebooting")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="canbridge",
+        description="Host CLI for the ESP32-S3 CAN bridge firmware",
+    )
+    parser.add_argument("-p", "--port", help="serial port (default: $CANBRIDGE_PORT or autodetect)")
+    parser.add_argument("--baud", type=int, default=115200, help="serial baud rate (default 115200)")
+    parser.add_argument("--version", action="version", version=__version__)
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("info", help="show device configuration, peers and counters").set_defaults(
+        func=cmd_info
+    )
+
+    p_set = sub.add_parser("set", help="change a setting")
+    p_set.add_argument("key", choices=["group", "bitrate", "channel", "name"])
+    p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 0..13, name")
+    p_set.set_defaults(func=cmd_set)
+
+    p_dump = sub.add_parser("dump", help="stream CAN frames to a pcap file")
+    p_dump.add_argument("-o", "--output", help="pcap file (default: canbridge-<timestamp>.pcap)")
+    p_dump.add_argument("--display", action="store_true", help="print frames as they arrive")
+    p_dump.add_argument("--all", action="store_true", help="also record frames bridged from other buses")
+    p_dump.add_argument("--no-pcap", action="store_true", help="do not write a pcap file")
+    p_dump.set_defaults(func=cmd_dump)
+
+    p_inject = sub.add_parser("inject", help="send CAN frames on the local bus (candump syntax)")
+    p_inject.add_argument(
+        "frames", nargs="+", type=parse_can_frame, metavar="ID#DATA", help="e.g. 123#DEADBEEF"
+    )
+    p_inject.set_defaults(func=cmd_inject)
+
+    sub.add_parser("stats", help="show bridge counters").set_defaults(func=cmd_stats)
+    sub.add_parser("reboot", help="restart the device").set_defaults(func=cmd_reboot)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (DeviceError, serial.SerialException, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

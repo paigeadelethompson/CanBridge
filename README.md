@@ -1,8 +1,22 @@
-# ESP32-S3-DEV-KIT-NXRX - PlatformIO base project
+# ESP32-S3-DEV-KIT-NXRX - CAN bridge firmware
 
-A minimal [PlatformIO](https://platformio.org/) project for the **Waveshare ESP32-S3-DEV-KIT-NXRX** development board, using the **ESP-IDF** framework (ESP-IDF 5.5).
+Firmware and host tooling that turn several ESP32-S3 dev kits into a wireless **CAN bridge**: each device sits on one CAN bus, and every bus in the same bridge group becomes one logical bus.
 
-`NXRX` is the product/device string; the board is built around an ESP32-S3-WROOM-1 module.
+```
+CAN bus A -- node 1 )))  ESP-NOW  ((( node 2 -- CAN bus B
+                                  ((( node 3 -- CAN bus C
+```
+
+Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) and Python (host CLI). `NXRX` is the product/device string of the Waveshare **ESP32-S3-DEV-KIT-NXRX** board.
+
+## How the bridge works
+
+- Nodes find each other automatically by broadcasting beacons over **ESP-NOW** (no router, no pairing). Only nodes with the same **group** ID bridge together.
+- A frame received on a node's CAN bus is broadcast once and written to the CAN bus of every peer. Radio traffic is never re-broadcast, so there are no loops no matter how many nodes are around.
+- Duplicates are dropped by `(origin node, sequence)` plus a short content-hash window (covers two nodes on the same bus).
+- Frames are batched for ~1 ms or until 16 frames, keeping latency low while avoiding one radio packet per CAN frame.
+- Each node can run a different CAN bitrate - the bridge is bitrate-transparent (500 kbit/s on one side, 250 kbit/s on the other works).
+- The ESP32-S3 TWAI controller handles classic CAN 2.0 (not CAN-FD).
 
 ## Hardware
 
@@ -17,42 +31,63 @@ A minimal [PlatformIO](https://platformio.org/) project for the **Waveshare ESP3
 | GPIO | pin-compatible with the Espressif ESP32-S3-DevKitC-1 |
 | Form | castellated module edges, can be soldered onto a carrier board |
 
+You need **one device per CAN bus** and a CAN transceiver on each. The firmware uses:
+
+| Signal | GPIO |
+|---|---|
+| CAN TX (to transceiver TXD/CTX) | `GPIO4` |
+| CAN RX (from transceiver RXD/CRX) | `GPIO5` |
+
 ### Serial ports
 
 Because of the CH343 + CH334 combination, the board enumerates **two independent serial ports** over one USB-C cable:
 
 1. the ESP32-S3's **native USB** (JTAG/serial debug unit),
-2. the **CH343 USB-UART** bridge (the regular console port, GPIO43/44).
+2. the **CH343 USB-UART** bridge (UART0, GPIO43/44) - this is the port used for flashing and for the bridge protocol.
 
-On Linux these are usually `/dev/ttyACM*` (native) and `/dev/ttyUSB*` (CH343); on FreeBSD `/dev/cuaU*` / `/dev/ttyU*`. Use the CH343 port for upload and the console unless you know the native port is configured.
+On Linux these are usually `/dev/ttyACM*` (native) and `/dev/ttyUSB*` (CH343); on FreeBSD `/dev/cuaU*` / `/dev/ttyU*`.
 
-### CAN
+## CAN transceivers
 
-- The **ESP32-S3 chip** contains the **TWAI** CAN controller (classic CAN 2.0, ISO 11898-1 - not CAN-FD).
-- The **board** has **no CAN transceiver**. To connect to a real bus you need an external transceiver, plus bus termination (120 Ω at each end).
-- Boards with CAN built in: Waveshare ESP32-S3-RS485-CAN or ESP32-S3-CAN-2CH.
-
-#### Using the HW-184 and WCMCU-230 modules
-
+- The **ESP32-S3 chip** contains the **TWAI** CAN controller, but the **board has no CAN transceiver** - add one and terminate the bus (120 Ω at each end).
 - **HW-184**: MCP2515 CAN controller + TJA1050 transceiver on SPI, designed for 5 V systems.
-- **WCMCU-230**: CAN transceiver module (typically SN65HVD230, 3.3 V). Check the chip markings on yours: if it is an SN65HVD230 it connects directly to the ESP32-S3.
+- **WCMCU-230**: CAN transceiver module (typically SN65HVD230, 3.3 V). Check the chip markings: an SN65HVD230 connects directly to the ESP32-S3.
 
-The S3 already contains a CAN controller (TWAI), so the MCP2515 on the HW-184 is not required - only a transceiver is needed:
+Wiring options:
 
 1. **WCMCU-230 as the transceiver (if SN65HVD230, 3.3 V)** - recommended:
-   - S3 `GPIO4` (TWAI TX) -> module `CTX/TXD`
-   - S3 `GPIO5` (TWAI RX) -> module `CRX/RXD`
+   - S3 `GPIO4` -> module `CTX/TXD`, S3 `GPIO5` <- module `CRX/RXD`
    - 3.3 V -> VCC, GND -> GND, CAN_H/CAN_L -> bus
-   - No level shifting needed.
-2. **HW-184 as an SPI CAN controller** (a second, independent CAN channel):
-   - SPI: SCK/CS/MOSI on free GPIOs, MISO back to the S3
-   - The module is 5 V: power it from 5 V and level-shift the SPI lines (5 V MISO needs a divider), or power the MCP2515 side from 3.3 V with the TJA1050 removed.
-3. **HW-184 only as a TJA1050 transceiver for the S3's TWAI**: possible, but the TJA1050 is 5 V - its RXD output needs a level shifter/divider before the S3 and 3.3 V drive into TXD is marginal. Prefer the WCMCU-230.
+2. **HW-184 as an SPI CAN controller** (a second, independent CAN channel): the module is 5 V, so level-shift the SPI lines (5 V MISO needs a divider).
+3. **HW-184 only as a TJA1050 transceiver**: possible, but the TJA1050 is 5 V - its RXD output needs a level shifter/divider before the S3. Prefer the WCMCU-230.
 
 ### Pin caveats
 
 - **GPIO35 / GPIO36 / GPIO37 are not usable**: they are consumed by the octal PSRAM (header pins 28/29/30 are NC).
 - The native USB uses **GPIO19 (D-) / GPIO20 (D+)**.
+
+## Host CLI
+
+The device has no REPL; everything is driven from the Python CLI in [`cli/`](cli/README.md) over the CH343 serial port:
+
+```sh
+cd cli && poetry install
+
+canbridge info                     # config, peers, counters
+canbridge set group 2              # bridge group
+canbridge set bitrate 250         # kbit/s, or 'auto'
+canbridge set channel 6          # Wi-Fi channel, 0 = auto
+canbridge set name node-a
+canbridge dump -o bus.pcap       # pcap (SocketCAN frames), quiet by default
+canbridge dump --display        # print frames as candump-style lines
+canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
+canbridge stats
+canbridge reboot
+```
+
+Use `--port /dev/cuaU2` (or `CANBRIDGE_PORT`) if the port is not auto-detected.
+
+The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/serial.h`](src/serial.h) and mirrored by [`cli/canbridge/protocol.py`](cli/canbridge/protocol.py).
 
 ## Project layout
 
@@ -60,11 +95,24 @@ The S3 already contains a CAN controller (TWAI), so the MCP2515 on the HW-184 is
 .
 ├── platformio.ini          # env: board, framework, toolchain overrides
 ├── CMakeLists.txt          # ESP-IDF project entry (generated by PlatformIO)
-├── sdkconfig.defaults      # ESP-IDF kconfig defaults (PSRAM, flash, logging)
+├── partitions.csv          # 3 MB app partition
+├── sdkconfig.defaults      # ESP-IDF kconfig defaults (PSRAM, flash, FreeRTOS tick)
 ├── src
 │   ├── CMakeLists.txt      # registers the "main" component
-│   └── main.c              # minimal app: prints chip/flash/PSRAM/heap info
-├── .clang-format           # C/C++ formatting rules
+│   ├── main.c              # app entry: init modules, start tasks
+│   ├── config.c/.h         # NVS-backed settings
+│   ├── can.c/.h            # TWAI driver, bitrate auto-detect, error recovery
+│   ├── link.c/.h           # ESP-NOW beacons, peer table, frame transport
+│   ├── bridge.c/.h         # routing, batching, dedupe, counters
+│   └── serial.c/.h         # framed binary protocol over UART0
+├── cli
+│   ├── pyproject.toml      # poetry package "canbridge"
+│   └── canbridge
+│       ├── protocol.py     # wire format, shared with src/serial.h
+│       ├── device.py       # serial transport and device API
+│       ├── pcap.py         # pcap writer (LINKTYPE_CAN_SOCKETCAN)
+│       └── cli.py          # argparse entry point
+├── .clang-format
 ├── .gitignore
 ├── README.md
 └── AGENTS.md
@@ -77,7 +125,7 @@ The S3 already contains a CAN controller (TWAI), so the MCP2515 on the HW-184 is
 ```sh
 pio run                    # compile
 pio run -t upload          # flash over the CH343 port
-pio run -t monitor         # serial console @ 115200
+pio run -t monitor         # raw serial @ 115200 (binary protocol - prefer the CLI)
 pio run -t upload -t monitor
 ```
 
@@ -89,27 +137,30 @@ pio run -t upload --upload-port /dev/cuaU2
 
 To change an ESP-IDF setting permanently, edit `sdkconfig.defaults`, delete `sdkconfig.esp32s3-devkit`, and rebuild.
 
+## Key settings
+
+- **PSRAM** (`sdkconfig.defaults`): `CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_MODE_OCT=y`, `CONFIG_SPIRAM_SPEED_80M=y` - matches the board's 8 MB octal PSRAM.
+- **Flash**: 4 MB - `CONFIG_ESPTOOLPY_FLASHSIZE_4MB` in `sdkconfig.defaults` and `board_upload.flash_size` in `platformio.ini`. The ROM boot log reports a 4 MB chip; the board definition defaults to 8 MB. If `esptool.py flash_id` ever shows a larger chip, raise both.
+- **Partitions**: `partitions.csv` gives the app 3 MB (the IDF default is 1 MB, which the Wi-Fi/ESP-NOW firmware nearly filled).
+- **FreeRTOS tick**: 1 kHz (`CONFIG_FREERTOS_HZ=1000`) for the 1 ms batching window.
+- **Console**: `CONFIG_ESP_CONSOLE_NONE` - UART0 is owned by the bridge protocol, and `ESP_LOG` output is forwarded to the host as framed log events.
+
 ## Code style
 
 C sources are formatted with `clang-format` using `.clang-format`:
 
 ```sh
-clang-format -i src/main.c
+clang-format -i src/*.c src/*.h
 ```
 
 `.pio/` and the generated `sdkconfig.esp32s3-devkit` are git-ignored.
-
-## Key settings
-
-- **PSRAM** (`sdkconfig.defaults`): `CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_MODE_OCT=y`, `CONFIG_SPIRAM_SPEED_80M=y` - matches the board's 8 MB octal PSRAM.
-- **Flash**: 4 MB - set in `sdkconfig.defaults` (`CONFIG_ESPTOOLPY_FLASHSIZE_4MB`) and `board_upload.flash_size` in `platformio.ini`. The ROM boot log reports a 4 MB chip; the board definition defaults to 8 MB. If `esptool.py flash_id` ever shows a larger chip, raise both.
 
 ## FreeBSD note
 
 Espressif does not publish FreeBSD builds of the ESP-IDF Xtensa toolchain, so this project uses the **Linux** builds via FreeBSD's Linux compatibility layer (`linux64`):
 
 - `platformio/toolchain-xtensa-esp-elf` -> `/home/can/toolchains/xtensa-esp-elf` (GCC 14.2)
-- unused ULP/ RISC-V toolchain -> `/home/can/toolchains/riscv32-esp-stub`
+- unused ULP/RISC-V toolchain -> `/home/can/toolchains/riscv32-esp-stub`
 - unused ULP toolchain -> `/home/can/toolchains/esp32ulp-stub`
 - unused GDB packages -> `/home/can/toolchains/gdb-stub`, `/home/can/toolchains/riscv-gdb-stub`
 - `intelhex` and `pyserial` are installed for `/usr/local/bin/python3.11` (the interpreter the `pio` launcher uses)
