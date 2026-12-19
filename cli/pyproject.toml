@@ -7,8 +7,10 @@ readme = "README.md"
 packages = [{ include = "canbridge" }]
 
 [tool.poetry.dependencies]
-python = ">=3.9"
+python = ">=3.9,<4"
 pyserial = ">=3.5"
+ipython = ">=8.0"
+scapy = ">=2.5"
 
 [tool.poetry.scripts]
 canbridge = "canbridge.cli:main"

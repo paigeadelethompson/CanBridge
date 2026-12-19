@@ -13,7 +13,6 @@ __pycache__/
 .venv/
 cli/dist/
 cli/*.egg-info/
-poetry.lock
 
 # Captured CAN traffic
 *.pcap

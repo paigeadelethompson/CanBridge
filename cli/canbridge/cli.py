@@ -12,7 +12,7 @@ from serial.tools import list_ports
 
 from . import __version__, protocol
 from .device import Device, DeviceError
-from .pcap import PcapWriter
+from .pcap import PcapReader, PcapWriter
 
 
 def resolve_port(explicit: str | None) -> str:
@@ -147,10 +147,83 @@ def cmd_dump(args: argparse.Namespace) -> int:
 
 
 def cmd_inject(args: argparse.Namespace) -> int:
+    frames = list(args.frames)
+    if args.file:
+        with PcapReader(args.file) as reader:
+            for record in reader:
+                frames.append(
+                    protocol.CanFrame(
+                        can_id=record.can_id,
+                        extended=record.extended,
+                        rtr=record.rtr,
+                        data=record.data,
+                    )
+                )
+    if not frames:
+        raise SystemExit("nothing to inject: give frames or --file")
+
     with open_device(args) as dev:
-        for frame in args.frames:
+        for index, frame in enumerate(frames, 1):
             dev.inject(frame)
-            print(f"sent {frame}")
+            if not args.quiet:
+                print(f"sent {frame}")
+            elif index % 100 == 0:
+                print(f"{index}/{len(frames)} injected...", file=sys.stderr)
+    if args.quiet:
+        print(f"injected {len(frames)} frames")
+    return 0
+
+
+def cmd_shell(args: argparse.Namespace) -> int:
+    try:
+        from IPython import start_ipython
+    except ImportError:
+        raise SystemExit("ipython is not installed - run 'poetry install' in cli/")
+
+    def save_can(path: str, packets) -> None:
+        """Write scapy CAN packets or (id, data) tuples to a SocketCAN pcap."""
+        with PcapWriter(path) as writer:
+            for pkt in packets:
+                if hasattr(pkt, "identifier"):
+                    flags = int(getattr(pkt, "flags", 0) or 0)
+                    writer.write(
+                        int(pkt.identifier),
+                        bytes(pkt.data),
+                        extended=bool(flags & 0x4),
+                        rtr=bool(flags & 0x2),
+                    )
+                else:
+                    can_id, data = pkt[0], pkt[1]
+                    writer.write(int(can_id), bytes(data), extended=int(can_id) > 0x7FF)
+
+    namespace: dict = {
+        "protocol": protocol,
+        "PcapWriter": PcapWriter,
+        "PcapReader": PcapReader,
+        "save_can": save_can,
+    }
+
+    try:
+        from scapy.all import Packet, Raw, rdpcap, wrpcap
+
+        namespace.update({"Packet": Packet, "Raw": Raw, "rdpcap": rdpcap, "wrpcap": wrpcap})
+        try:
+            from scapy.layers.can import CAN, CANFD
+
+            namespace.update({"CAN": CAN, "CANFD": CANFD})
+        except ImportError:
+            from scapy.contrib.can import CAN  # type: ignore
+
+            namespace["CAN"] = CAN
+    except ImportError:
+        print("warning: scapy is not installed - shell without scapy helpers", file=sys.stderr)
+
+    print(
+        "CAN bridge shell - preloaded: CAN/CANFD, Packet, Raw, rdpcap, wrpcap, "
+        "PcapWriter, PcapReader, save_can, protocol\n"
+        "example: pkts = [CAN(identifier=0x123, data=b'\\xde\\xad')]; save_can('out.pcap', pkts)"
+    )
+    start_ipython(argv=args.ipython_args, user_ns=namespace)
     return 0
 
 
@@ -199,14 +272,26 @@ def main(argv: list[str] | None = None) -> int:
 
     p_inject = sub.add_parser("inject", help="send CAN frames on the local bus (candump syntax)")
     p_inject.add_argument(
-        "frames", nargs="+", type=parse_can_frame, metavar="ID#DATA", help="e.g. 123#DEADBEEF"
+        "frames", nargs="*", type=parse_can_frame, metavar="ID#DATA", help="e.g. 123#DEADBEEF"
     )
+    p_inject.add_argument("-f", "--file", help="inject frames read from a pcap file")
+    p_inject.add_argument("-q", "--quiet", action="store_true", help="only print a summary")
     p_inject.set_defaults(func=cmd_inject)
+
+    p_shell = sub.add_parser(
+        "shell", help="IPython shell with scapy preloaded for crafting CAN packets"
+    )
+    p_shell.set_defaults(func=cmd_shell, ipython_args=[])
 
     sub.add_parser("stats", help="show bridge counters").set_defaults(func=cmd_stats)
     sub.add_parser("reboot", help="restart the device").set_defaults(func=cmd_reboot)
 
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        if args.command == "shell":
+            args.ipython_args = extra
+        else:
+            parser.error(f"unrecognized arguments: {' '.join(extra)}")
     try:
         return args.func(args)
     except (DeviceError, serial.SerialException, OSError) as exc:

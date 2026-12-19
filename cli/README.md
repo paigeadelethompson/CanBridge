@@ -4,6 +4,8 @@ Host-side command line tool for the ESP32-S3 CAN bridge firmware. Talks to the
 device over the USB serial port (the CH343 port) using the framed binary
 protocol defined in `../src/serial.h`.
 
+Dependencies: `pyserial`, plus `ipython` and `scapy` for the interactive shell.
+
 ## Install
 
 ```sh
@@ -23,6 +25,8 @@ canbridge dump -o bus.pcap        # quiet by default
 canbridge dump --display         # print frames instead
 canbridge inject 123#DEADBEEF     # candump syntax
 canbridge inject 12345678#R      # 8 hex digits = extended id, R = remote frame
+canbridge inject -f bus.pcap     # replay a pcap file onto the bus
+canbridge shell                 # IPython with scapy preloaded
 canbridge stats
 canbridge reboot
 ```
@@ -34,3 +38,22 @@ omitted, the CLI tries to pick the CH343/Espressif port automatically.
 Wireshark, `candump` tooling and `canplot`. `--all` also records frames bridged
 in from other buses; by default only frames seen on the local CAN bus are
 written. `--no-pcap` disables file output.
+
+## Interactive shell
+
+`canbridge shell` starts IPython with these names preloaded:
+
+- `CAN`, `CANFD`, `Packet`, `Raw`, `rdpcap`, `wrpcap` (scapy)
+- `PcapWriter`, `PcapReader` - the SocketCAN pcap reader/writer used by this tool
+- `save_can(path, packets)` - write scapy CAN packets (or `(id, data)` tuples) to a
+  proper SocketCAN pcap
+- `protocol` - the wire protocol module
+
+Note that scapy's `wrpcap` does not write valid SocketCAN frames for CAN
+packets; use `save_can` for CAN traffic.
+
+```python
+pkts = [CAN(identifier=0x123, data=b"\xde\xad"), CAN(identifier=0x18FF50E5, flags=4, data=b"\x01")]
+save_can("crafted.pcap", pkts)
+list(PcapReader("crafted.pcap"))
+```

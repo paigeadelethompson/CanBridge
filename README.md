@@ -81,6 +81,8 @@ canbridge set name node-a
 canbridge dump -o bus.pcap       # pcap (SocketCAN frames), quiet by default
 canbridge dump --display        # print frames as candump-style lines
 canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
+canbridge inject -f bus.pcap    # replay a pcap file onto the bus
+canbridge shell                # IPython with scapy + pcap helpers preloaded
 canbridge stats
 canbridge reboot
 ```
