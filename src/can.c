@@ -1,3 +1,10 @@
+/*
+ * Copyright (c) 2026 Ravenhammer Research Inc. All rights reserved.
+ *
+ * Proprietary and confidential - internal tool of Ravenhammer Research Inc.
+ * Unauthorized use, copying or distribution is prohibited. See LICENSE.
+ */
+
 #include "can.h"
 
 #include <inttypes.h>

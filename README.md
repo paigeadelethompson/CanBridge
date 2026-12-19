@@ -175,3 +175,7 @@ On Linux/macOS/Windows you can delete the `platform_packages` block and let Plat
 
 - The board ships with Waveshare's factory demo firmware (Wi-Fi scan, BLE, LED strip and button test). **Flashing this project overwrites it** - back up the flash first if you want to keep it.
 - Waveshare documentation (schematics, pinout, demo code): <https://docs.waveshare.com/ESP32-S3-DEV-KIT-N8R8>
+
+## License
+
+Proprietary and confidential. Copyright (c) 2026 Ravenhammer Research Inc. - internal tool, all rights reserved. See [LICENSE](LICENSE) for the full terms.

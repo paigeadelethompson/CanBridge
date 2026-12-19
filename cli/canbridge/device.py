@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Ravenhammer Research Inc. All rights reserved.
+# Proprietary and confidential - internal tool of Ravenhammer Research Inc.
+# Unauthorized use, copying or distribution is prohibited. See LICENSE.
+
 """Serial transport and high-level device API."""
 
 from __future__ import annotations

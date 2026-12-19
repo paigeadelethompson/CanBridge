@@ -11,6 +11,8 @@ Firmware and host tooling for a wireless **CAN bridge** built on Waveshare **ESP
 
 Each device sits on one CAN bus; nodes with the same group merge their buses into one logical bus. Radio frames are never re-broadcast, so there are no loops.
 
+**License**: proprietary and confidential, internal tool of Ravenhammer Research Inc. Every source file carries the copyright header; see `LICENSE`. Do not add code that implies redistribution rights.
+
 ## Commands
 
 ```sh

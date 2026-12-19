@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Ravenhammer Research Inc. All rights reserved.
+# Proprietary and confidential - internal tool of Ravenhammer Research Inc.
+# Unauthorized use, copying or distribution is prohibited. See LICENSE.
+
 """Wire protocol shared with the firmware (src/serial.h).
 
 Frame: 0xCB 0x52 | type (1) | length (2, LE) | payload | checksum
