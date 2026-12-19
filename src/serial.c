@@ -148,24 +148,21 @@ static void send_info(void)
 
     char text[768];
     int n = snprintf(text, sizeof(text),
-                     "name=%s\n"
                      "group=%u\n"
                      "bitrate=%" PRIu32 "\n"
                      "channel=%u\n"
                      "mac=%02x:%02x:%02x:%02x:%02x:%02x\n"
                      "peers=%" PRIu32 "\n",
-                     g_config.name, link_get_group(), can_get_bitrate(), link_get_channel(), mac[0],
-                     mac[1], mac[2], mac[3], mac[4], mac[5], link_peer_count());
+                     link_get_group(), can_get_bitrate(), link_get_channel(), mac[0], mac[1],
+                     mac[2], mac[3], mac[4], mac[5], link_peer_count());
 
     link_peer_t peers[LINK_MAX_PEERS];
     int peer_count = link_get_peers(peers, LINK_MAX_PEERS);
     for (int i = 0; i < peer_count && n < (int)sizeof(text) - 96; i++) {
         n += snprintf(text + n, sizeof(text) - n,
-                      "peer=%02x:%02x:%02x:%02x:%02x:%02x name=%s age_ms=%" PRIu32
-                      " frames=%" PRIu32 "\n",
+                      "peer=%02x:%02x:%02x:%02x:%02x:%02x age_ms=%" PRIu32 " frames=%" PRIu32 "\n",
                       peers[i].mac[0], peers[i].mac[1], peers[i].mac[2], peers[i].mac[3],
-                      peers[i].mac[4], peers[i].mac[5], peers[i].name[0] ? peers[i].name : "-",
-                      peers[i].last_seen_ms, peers[i].frames);
+                      peers[i].mac[4], peers[i].mac[5], peers[i].last_seen_ms, peers[i].frames);
     }
 
     bridge_stats_t st;
@@ -234,15 +231,6 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
             send_err_text(esp_err_to_name(err));
         }
         send_ack(type, err == ESP_OK ? 0 : 1);
-        break;
-    }
-    case SERIAL_CMD_SET_NAME: {
-        size_t n = len < sizeof(g_config.name) - 1 ? len : sizeof(g_config.name) - 1;
-        memcpy(g_config.name, payload, n);
-        g_config.name[n] = '\0';
-        link_set_name(g_config.name);
-        config_save();
-        send_ack(type, 0);
         break;
     }
     case SERIAL_CMD_GET_INFO:

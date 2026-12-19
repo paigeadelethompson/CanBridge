@@ -69,9 +69,9 @@ magic "CBRG" (4) | version (1) | type (1) | group (1) | count (1) | seq (u16) | 
 [ | CAN entries: id (u32) | flags (1) | dlc (1) | data[8] ]  x count
 ```
 
-- **Beacons** (`type 0`) are broadcast every 500 ms with the node name, filling
-  each node's peer table (entries expire after 5 s). This is the entire
-  discovery protocol - no pairing.
+- **Beacons** (`type 0`) are broadcast every 500 ms, filling each node's peer
+  table (entries expire after 5 s). This is the entire discovery protocol - no
+  pairing.
 - **Frame packets** (`type 1`) batch up to 16 CAN frames (16 + 16×14 = 240
   bytes, under the 250-byte v1 limit). The batching window is 1 ms, so a busy
   bus does not turn into one radio frame per CAN frame.

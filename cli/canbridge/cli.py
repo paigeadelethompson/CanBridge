@@ -85,6 +85,16 @@ def cmd_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mac(args: argparse.Namespace) -> int:
+    with open_device(args) as dev:
+        mac = dev.mac()
+        if not mac:
+            print("error: device did not report a MAC address", file=sys.stderr)
+            return 1
+        print(mac)
+    return 0
+
+
 def cmd_set(args: argparse.Namespace) -> int:
     with open_device(args) as dev:
         if args.key == "group":
@@ -106,25 +116,8 @@ def cmd_set(args: argparse.Namespace) -> int:
             if not 0 <= channel <= 13:
                 raise SystemExit("channel must be 0 (auto) or 1..13")
             dev.set_channel(channel)
-        elif args.key == "name":
-            dev.set_name(args.value)
         print(f"{args.key} updated")
     return 0
-
-
-def parse_peer_names(text: str) -> dict:
-    """Extract MAC -> node name from the device's `info` output."""
-    names = {}
-    for line in text.splitlines():
-        if not line.startswith("peer="):
-            continue
-        parts = dict(item.split("=", 1) for item in line.split() if "=" in item)
-        try:
-            mac = bytes(int(byte, 16) for byte in parts["peer"].split(":"))
-        except (KeyError, ValueError):
-            continue
-        names[mac] = parts.get("name", "")
-    return names
 
 
 def cmd_dump(args: argparse.Namespace) -> int:
@@ -139,12 +132,6 @@ def cmd_dump(args: argparse.Namespace) -> int:
 
     saved = 0
     with open_device(args) as dev:
-        names = {}
-        if args.all:
-            try:
-                names = parse_peer_names(dev.info())
-            except DeviceError:
-                pass
         dev.set_dump(True)
         if path:
             print(f"dumping to {path} (Ctrl-C to stop)", file=sys.stderr)
@@ -158,7 +145,6 @@ def cmd_dump(args: argparse.Namespace) -> int:
                             extended=frame.extended,
                             rtr=frame.rtr,
                             origin=frame.origin,
-                            origin_name=names.get(frame.origin, ""),
                         )
                         saved += 1
                     if args.display:
@@ -290,10 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("info", help="show device configuration, peers and counters").set_defaults(
         func=cmd_info
     )
+    sub.add_parser("mac", help="print the device MAC address").set_defaults(func=cmd_mac)
 
     p_set = sub.add_parser("set", help="change a setting")
-    p_set.add_argument("key", choices=["group", "bitrate", "channel", "name"])
-    p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 0..13, name")
+    p_set.add_argument("key", choices=["group", "bitrate", "channel"])
+    p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 0..13")
     p_set.set_defaults(func=cmd_set)
 
     p_dump = sub.add_parser("dump", help="stream CAN frames to a capture file")

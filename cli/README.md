@@ -23,7 +23,7 @@ poetry run canbridge --port /dev/cuaU2 info
 poetry run canbridge set group 2
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
 poetry run canbridge set channel 6            # 0 = auto
-poetry run canbridge set name node-a
+poetry run canbridge mac                    # print the device MAC address
 poetry run canbridge dump -o bus.pcap        # quiet by default
 poetry run canbridge dump --display         # print frames instead
 poetry run canbridge inject 123#DEADBEEF     # candump syntax
@@ -39,7 +39,7 @@ omitted, the CLI tries to pick the CH343/Espressif port automatically.
 
 `dump` writes a capture file readable by Wireshark (link type 227, Linux
 SocketCAN frames). The default format is **pcapng**, which records the source
-node of each frame as a separate capture interface (named after the ESP device,
+node of each frame as a separate capture interface (named by its MAC address),
 with its MAC in the interface description) - the CAN frame itself is never
 modified. `--format pcap` writes classic pcap for older tooling. `--all` also
 records frames bridged in from other buses; by default only frames seen on the

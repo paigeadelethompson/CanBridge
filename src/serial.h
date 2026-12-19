@@ -22,7 +22,7 @@
 //   0x01 SET_GROUP    u8
 //   0x02 SET_BITRATE  u32 LE (0 = auto)
 //   0x03 SET_CHANNEL  u8
-//   0x04 SET_NAME     utf8
+//   0x04 reserved
 //   0x05 GET_INFO     -
 //   0x06 DUMP         u8 (0/1)
 //   0x07 INJECT       CAN frame (14 bytes)
@@ -43,7 +43,6 @@
 #define SERIAL_CMD_SET_GROUP 0x01
 #define SERIAL_CMD_SET_BITRATE 0x02
 #define SERIAL_CMD_SET_CHANNEL 0x03
-#define SERIAL_CMD_SET_NAME 0x04
 #define SERIAL_CMD_GET_INFO 0x05
 #define SERIAL_CMD_DUMP 0x06
 #define SERIAL_CMD_INJECT 0x07

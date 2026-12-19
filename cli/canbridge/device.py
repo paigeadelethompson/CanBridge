@@ -87,6 +87,12 @@ class Device:
                 chunks.append(payload.decode("utf-8", "replace"))
         return "".join(chunks)
 
+    def mac(self, timeout: float = 0.8) -> Optional[str]:
+        for line in self.info(timeout).splitlines():
+            if line.startswith("mac="):
+                return line.split("=", 1)[1]
+        return None
+
     def set_group(self, group: int) -> None:
         self.command(protocol.CMD_SET_GROUP, bytes([group]))
 
@@ -95,9 +101,6 @@ class Device:
 
     def set_channel(self, channel: int) -> None:
         self.command(protocol.CMD_SET_CHANNEL, bytes([channel]))
-
-    def set_name(self, name: str) -> None:
-        self.command(protocol.CMD_SET_NAME, name.encode()[:15])
 
     def set_dump(self, on: bool) -> None:
         self.command(protocol.CMD_DUMP, bytes([1 if on else 0]))

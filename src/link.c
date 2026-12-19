@@ -51,7 +51,6 @@ static const uint8_t s_bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static uint8_t s_own_mac[6];
 static uint8_t s_group;
 static uint8_t s_channel;
-static char s_name[LINK_NAME_MAX];
 static uint16_t s_seq;
 static link_rx_cb_t s_rx_cb;
 static link_peer_t s_peers[LINK_MAX_PEERS];
@@ -64,7 +63,7 @@ static uint32_t now_ms(void)
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static void peer_touch(const uint8_t mac[6], const char *name, uint8_t count)
+static void peer_touch(const uint8_t mac[6], uint8_t count)
 {
     portENTER_CRITICAL(&s_lock);
     link_peer_t *slot = NULL;
@@ -85,9 +84,6 @@ static void peer_touch(const uint8_t mac[6], const char *name, uint8_t count)
         memcpy(slot->mac, mac, 6);
         slot->last_seen_ms = now_ms() ? now_ms() : 1;
         slot->frames += count;
-        if (name && name[0]) {
-            strlcpy(slot->name, name, sizeof(slot->name));
-        }
     }
     portEXIT_CRITICAL(&s_lock);
 }
@@ -158,15 +154,7 @@ static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int le
     }
 
     if (hdr->type == LINK_TYPE_BEACON) {
-        char name[LINK_NAME_MAX] = {0};
-        int name_len = len - (int)sizeof(link_hdr_t);
-        if (name_len > 0) {
-            if (name_len > LINK_NAME_MAX - 1) {
-                name_len = LINK_NAME_MAX - 1;
-            }
-            memcpy(name, data + sizeof(link_hdr_t), name_len);
-        }
-        peer_touch(hdr->origin, name, 0);
+        peer_touch(hdr->origin, 0);
         return;
     }
 
@@ -177,7 +165,7 @@ static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int le
         return;
     }
 
-    peer_touch(hdr->origin, NULL, hdr->count);
+    peer_touch(hdr->origin, hdr->count);
 
     twai_message_t msgs[LINK_MAX_BATCH];
     const link_entry_t *entry = (const link_entry_t *)(data + sizeof(link_hdr_t));
@@ -225,7 +213,7 @@ esp_err_t link_send_frames(const twai_message_t *msgs, uint8_t count)
 
 static void send_beacon(void)
 {
-    uint8_t buf[sizeof(link_hdr_t) + LINK_NAME_MAX];
+    uint8_t buf[sizeof(link_hdr_t)];
     link_hdr_t *hdr = (link_hdr_t *)buf;
     memcpy(hdr->magic, "CBRG", 4);
     hdr->version = LINK_PROTO_VERSION;
@@ -234,10 +222,7 @@ static void send_beacon(void)
     hdr->count = 0;
     hdr->seq = ++s_seq;
     memcpy(hdr->origin, s_own_mac, 6);
-
-    size_t name_len = strlen(s_name);
-    memcpy(buf + sizeof(link_hdr_t), s_name, name_len);
-    esp_now_send(s_bcast, buf, sizeof(link_hdr_t) + name_len);
+    esp_now_send(s_bcast, buf, sizeof(buf));
 }
 
 static uint8_t scan_channel(void)
@@ -281,7 +266,6 @@ esp_err_t link_init(void)
 {
     s_group = g_config.group;
     s_channel = g_config.channel;
-    strlcpy(s_name, g_config.name, sizeof(s_name));
     esp_read_mac(s_own_mac, ESP_MAC_WIFI_STA);
 
     esp_err_t err = esp_netif_init();
@@ -373,9 +357,4 @@ esp_err_t link_set_group(uint8_t group)
 uint8_t link_get_group(void)
 {
     return s_group;
-}
-
-void link_set_name(const char *name)
-{
-    strlcpy(s_name, name, sizeof(s_name));
 }

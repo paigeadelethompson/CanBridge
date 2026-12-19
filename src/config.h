@@ -11,13 +11,10 @@
 
 #include "esp_err.h"
 
-#define CONFIG_NAME_MAX 16
-
 typedef struct {
     uint8_t group;    // bridge group: only nodes with the same group bridge together
     uint32_t bitrate; // CAN bitrate in bit/s, 0 = auto-detect
     uint8_t channel;  // Wi-Fi channel 1..13, 0 = auto
-    char name[CONFIG_NAME_MAX];
 } bridge_config_t;
 
 extern bridge_config_t g_config;
