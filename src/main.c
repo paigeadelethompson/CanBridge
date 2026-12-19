@@ -12,6 +12,7 @@
 #include "can.h"
 #include "config.h"
 #include "esp_log.h"
+#include "leds.h"
 #include "link.h"
 #include "serial.h"
 
@@ -24,6 +25,11 @@ void app_main(void)
     ESP_ERROR_CHECK(serial_init());
     ESP_LOGI(TAG, "CAN bridge starting");
 
+    esp_err_t led_err = leds_init();
+    if (led_err != ESP_OK) {
+        ESP_LOGW(TAG, "LED init failed: %s", esp_err_to_name(led_err));
+    }
+
     ESP_ERROR_CHECK(config_init());
     ESP_ERROR_CHECK(bridge_init());
     ESP_ERROR_CHECK(can_init(g_config.bitrate));
@@ -33,9 +39,11 @@ void app_main(void)
     link_set_rx_callback(bridge_radio_rx);
 
     can_start();
-    link_start();
     serial_start();
 
     ESP_LOGI(TAG, "ready: bitrate=%" PRIu32 " channel=%u group=%u", can_get_bitrate(),
              link_get_channel(), link_get_group());
+
+    leds_boot_animation();
+    leds_start();
 }

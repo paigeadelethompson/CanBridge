@@ -22,7 +22,8 @@ poetry install
 poetry run canbridge --port /dev/cuaU2 info
 poetry run canbridge set group 2
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
-poetry run canbridge set channel 6            # 0 = auto
+poetry run canbridge set channel 6            # 1..13
+poetry run canbridge set key fade69deaf     # ESP-NOW key (hex, padded to 16 bytes)
 poetry run canbridge mac                    # print the device MAC address
 poetry run canbridge dump -o bus.pcap        # quiet by default
 poetry run canbridge dump --display         # print frames instead

@@ -21,15 +21,20 @@
 // Host -> device commands:
 //   0x01 SET_GROUP    u8
 //   0x02 SET_BITRATE  u32 LE (0 = auto)
-//   0x03 SET_CHANNEL  u8
-//   0x04 reserved
+//   0x03 SET_CHANNEL  u8 (1..13)
+//   0x04 SET_KEY      u8 key[16]
 //   0x05 GET_INFO     -
 //   0x06 DUMP         u8 (0/1)
 //   0x07 INJECT       CAN frame (14 bytes)
 //   0x08 STATS_RESET  -
 //   0x09 REBOOT       -
 // Device -> host events:
-//   0x81 INFO         text
+//   0x81 INFO         u8 kind + data (little endian):
+//                      1 CONFIG: u8 group, u32 bitrate, u8 channel, u8 mac[6]
+//                      3 STATS:  9 x u32 counters (local_rx, radio_tx, radio_rx,
+//                                can_tx, dropped_local, dropped_radio, tx_fail,
+//                                dedupe, send_fail), u8 can state,
+//                                u32 tx errors, u32 rx errors, u32 bus errors
 //   0x82 ACK          u8 command, u8 status (0 = ok)
 //   0x83 ERR          text
 //   0x84 CAN          u8 direction, u32 uptime ms, u8 origin mac[6], CAN frame (14 bytes)
@@ -43,6 +48,7 @@
 #define SERIAL_CMD_SET_GROUP 0x01
 #define SERIAL_CMD_SET_BITRATE 0x02
 #define SERIAL_CMD_SET_CHANNEL 0x03
+#define SERIAL_CMD_SET_KEY 0x04
 #define SERIAL_CMD_GET_INFO 0x05
 #define SERIAL_CMD_DUMP 0x06
 #define SERIAL_CMD_INJECT 0x07
@@ -54,6 +60,9 @@
 #define SERIAL_EVT_ERR 0x83
 #define SERIAL_EVT_CAN 0x84
 #define SERIAL_EVT_LOG 0x85
+
+#define SERIAL_INFO_CONFIG 1
+#define SERIAL_INFO_STATS 3
 
 #define SERIAL_CAN_DIR_LOCAL 0
 #define SERIAL_CAN_DIR_RADIO 1

@@ -4,7 +4,7 @@ Guidance for AI agents working in this repository.
 
 ## What this is
 
-Firmware and host tooling for a wireless **CAN bridge** built on Waveshare **ESP32-S3-DEV-KIT-NXRX** boards (ESP32-S3-WROOM-1, 8 MB octal PSRAM, 4 MB flash, Wi-Fi + BLE 5):
+Firmware and host tooling for a wireless **CAN bridge** built on Waveshare **ESP32-S3-DEV-KIT-NXRX** boards (ESP32-S3-WROOM-1, 8 MB octal PSRAM, 8 MB flash, Wi-Fi + BLE 5):
 
 - `src/` - ESP-IDF 5.5 firmware: TWAI CAN driver, ESP-NOW transport, bridge core, framed serial protocol.
 - `cli/` - Python host CLI (`canbridge`, poetry package) for settings, pcap dumping and frame injection.
@@ -53,7 +53,7 @@ The serial protocol is defined in `src/serial.h` and mirrored in `cli/canbridge/
 - **GPIO35/36/37 are reserved** by the octal PSRAM - never use them.
 - Native USB is on **GPIO19/20**; the CAN transceiver is wired to **GPIO4 (TX) / GPIO5 (RX)**.
 - **CAN**: the chip has the TWAI controller, but the board has **no transceiver** - CAN code only makes sense with external hardware on the bus.
-- Flash on this unit is **4 MB** and the app partition is 3 MB (`partitions.csv`). Do not raise the flash size without verifying with `esptool.py flash_id`.
+- Flash on this unit is **8 MB** (verified with `esptool.py flash_id`) and the app partition is 3 MB (`partitions.csv`).
 - The factory demo firmware is overwritten once this project is flashed; there is nothing to preserve.
 
 ## Conventions

@@ -69,27 +69,27 @@ magic "CBRG" (4) | version (1) | type (1) | group (1) | count (1) | seq (u16) | 
 [ | CAN entries: id (u32) | flags (1) | dlc (1) | data[8] ]  x count
 ```
 
-- **Beacons** (`type 0`) are broadcast every 500 ms, filling each node's peer
-  table (entries expire after 5 s). This is the entire discovery protocol - no
-  pairing.
-- **Frame packets** (`type 1`) batch up to 16 CAN frames (16 + 16×14 = 240
-  bytes, under the 250-byte v1 limit). The batching window is 1 ms, so a busy
-  bus does not turn into one radio frame per CAN frame.
+- **Stateless broadcast**: every frame packet is sent to `FF:FF:FF:FF:FF:FF`.
+  There are no beacons, no peer table and no pairing - a node keeps no state
+  about the other nodes at all.
+- **Frame packets** batch up to 16 CAN frames (16 + 16×14 = 240 bytes, under
+  the 250-byte v1 limit). The batching window is 1 ms, so a busy bus does not
+  turn into one radio frame per CAN frame.
 - **Group filtering**: only nodes with the same `group` value accept each
   other's packets, so independent bridge clusters can coexist in range.
 - **No loops**: a node only sends *local CAN → radio* and *radio → local CAN*.
   Radio traffic is never re-broadcast, no matter how many nodes are present.
 - **Duplicate suppression**: `(origin, seq)` is exact; a short content-hash
   window catches the same CAN frame arriving twice (e.g. two nodes on one bus).
-- **Auto channel**: with `channel = 0` a node scans 1-13 for beacons of its
-  group, then sticks to that channel; peers on other channels are not reachable.
+- **Fixed channel**: all nodes must use the same Wi-Fi channel (default 1,
+  settable with `canbridge set channel`). There is no scanning.
 
 ## Security
 
-ESP-NOW here is unencrypted: anyone in radio range who knows/guesses the group
-byte can inject frames. For an internal tool that is usually acceptable; if
-needed, enable per-peer encryption (LMK/PMK) in `esp_now_peer_info_t` and share
-the keys between nodes. The `group` field is a filter, not authentication.
+ESP-NOW here is unencrypted broadcast: anyone in radio range who knows or
+guesses the group byte can inject frames. ESP-NOW's link-layer encryption only
+works on unicast peers, which this stateless design deliberately avoids. The
+`group` field is a filter, not authentication.
 
 References: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html>,
 <https://www.espressif.com/sites/default/files/documentation/esp-now_user_guide_en.pdf>

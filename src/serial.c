@@ -141,50 +141,52 @@ static int log_vprintf(const char *fmt, va_list args)
     return n;
 }
 
+static size_t put_u32(uint8_t *out, uint32_t value)
+{
+    out[0] = value & 0xFF;
+    out[1] = (value >> 8) & 0xFF;
+    out[2] = (value >> 16) & 0xFF;
+    out[3] = (value >> 24) & 0xFF;
+    return 4;
+}
+
 static void send_info(void)
 {
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
 
-    char text[768];
-    int n = snprintf(text, sizeof(text),
-                     "group=%u\n"
-                     "bitrate=%" PRIu32 "\n"
-                     "channel=%u\n"
-                     "mac=%02x:%02x:%02x:%02x:%02x:%02x\n"
-                     "peers=%" PRIu32 "\n",
-                     link_get_group(), can_get_bitrate(), link_get_channel(), mac[0], mac[1],
-                     mac[2], mac[3], mac[4], mac[5], link_peer_count());
+    // Each piece of information is its own event: the payload limit is 256
+    // bytes and the peer list has no fixed length.
+    uint8_t buf[64];
+    size_t n = 0;
 
-    link_peer_t peers[LINK_MAX_PEERS];
-    int peer_count = link_get_peers(peers, LINK_MAX_PEERS);
-    for (int i = 0; i < peer_count && n < (int)sizeof(text) - 96; i++) {
-        n += snprintf(text + n, sizeof(text) - n,
-                      "peer=%02x:%02x:%02x:%02x:%02x:%02x age_ms=%" PRIu32 " frames=%" PRIu32 "\n",
-                      peers[i].mac[0], peers[i].mac[1], peers[i].mac[2], peers[i].mac[3],
-                      peers[i].mac[4], peers[i].mac[5], peers[i].last_seen_ms, peers[i].frames);
-    }
+    buf[n++] = SERIAL_INFO_CONFIG;
+    buf[n++] = link_get_group();
+    n += put_u32(&buf[n], can_get_bitrate());
+    buf[n++] = link_get_channel();
+    memcpy(&buf[n], mac, 6);
+    n += 6;
+    send_frame(SERIAL_EVT_INFO, buf, n);
 
     bridge_stats_t st;
     bridge_get_stats(&st);
-    if (n < (int)sizeof(text) - 200) {
-        n += snprintf(text + n, sizeof(text) - n,
-                      "stats=local_rx:%" PRIu32 " radio_tx:%" PRIu32 " radio_rx:%" PRIu32
-                      " can_tx:%" PRIu32 " dropped_local:%" PRIu32 " dropped_radio:%" PRIu32
-                      " tx_fail:%" PRIu32 " dedupe:%" PRIu32 " send_fail:%" PRIu32 "\n",
-                      st.local_rx, st.radio_tx, st.radio_rx, st.can_tx, st.dropped_local,
-                      st.dropped_radio, st.tx_fail, st.dedupe, st.send_fail);
-    }
-
     twai_status_info_t can;
     can_get_status(&can);
-    if (n < (int)sizeof(text) - 96) {
-        snprintf(text + n, sizeof(text) - n,
-                 "can_state=%d tx_err=%" PRIu32 " rx_err=%" PRIu32 " bus_err=%" PRIu32 "\n",
-                 (int)can.state, can.tx_error_counter, can.rx_error_counter, can.bus_error_count);
-    }
 
-    send_frame(SERIAL_EVT_INFO, text, strlen(text));
+    n = 0;
+    buf[n++] = SERIAL_INFO_STATS;
+    const uint32_t counters[] = {
+        st.local_rx,      st.radio_tx, st.radio_rx, st.can_tx,    st.dropped_local,
+        st.dropped_radio, st.tx_fail,  st.dedupe,   st.send_fail,
+    };
+    for (size_t i = 0; i < sizeof(counters) / sizeof(counters[0]); i++) {
+        n += put_u32(&buf[n], counters[i]);
+    }
+    buf[n++] = (uint8_t)can.state;
+    n += put_u32(&buf[n], can.tx_error_counter);
+    n += put_u32(&buf[n], can.rx_error_counter);
+    n += put_u32(&buf[n], can.bus_error_count);
+    send_frame(SERIAL_EVT_INFO, buf, n);
 }
 
 static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
@@ -231,6 +233,16 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
             send_err_text(esp_err_to_name(err));
         }
         send_ack(type, err == ESP_OK ? 0 : 1);
+        break;
+    }
+    case SERIAL_CMD_SET_KEY: {
+        if (len < 16) {
+            send_ack(type, 1);
+            return;
+        }
+        memcpy(g_config.key, payload, 16);
+        config_save();
+        send_ack(type, 0);
         break;
     }
     case SERIAL_CMD_GET_INFO:

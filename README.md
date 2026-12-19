@@ -13,8 +13,8 @@ Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) an
 
 ## How the bridge works
 
-- Nodes find each other automatically by broadcasting beacons over **ESP-NOW** (no router, no pairing). Only nodes with the same **group** ID bridge together.
-- A frame received on a node's CAN bus is broadcast once and written to the CAN bus of every peer. Radio traffic is never re-broadcast, so there are no loops no matter how many nodes are around.
+- No pairing or discovery: every node simply broadcasts over **ESP-NOW** (no router needed). Nodes with the same **group** ID (and Wi-Fi channel) accept each other's frames.
+- A frame received on a node's CAN bus is broadcast in a batch and written to the CAN bus of every other node. Radio traffic is never re-broadcast, so there are no loops no matter how many nodes are around.
 - Duplicates are dropped by `(origin node, sequence)` plus a short content-hash window (covers two nodes on the same bus).
 - Frames are batched for ~1 ms or until 16 frames, keeping latency low while avoiding one radio packet per CAN frame.
 - Each node can run a different CAN bitrate - the bridge is bitrate-transparent (500 kbit/s on one side, 250 kbit/s on the other works).
@@ -27,7 +27,7 @@ Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) an
 | MCU | ESP32-S3, Xtensa LX7 **dual-core @ 240 MHz** |
 | Memory | 512 KB SRAM (TCM), 384 KB ROM |
 | PSRAM | **8 MB, octal SPI** (confirmed by the boot log) |
-| Flash | detected as **4 MB** on this unit (see note below) |
+| Flash | **8 MB** (verified with `esptool flash_id`) |
 | Wireless | 2.4 GHz Wi-Fi (802.11 b/g/n) + Bluetooth LE 5 |
 | USB | single USB-C, via **CH343** USB-UART + **CH334** USB hub |
 | GPIO | pin-compatible with the Espressif ESP32-S3-DevKitC-1 |
@@ -84,10 +84,11 @@ The device has no REPL; everything is driven from the Python CLI in [`cli/`](cli
 cd cli
 poetry install
 
-poetry run canbridge info                     # config, peers, counters
+poetry run canbridge info                     # config, counters, CAN state
 poetry run canbridge set group 2              # bridge group
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
-poetry run canbridge set channel 6            # Wi-Fi channel, 0 = auto
+poetry run canbridge set channel 6            # Wi-Fi channel 1..13
+poetry run canbridge set key fade69deaf     # ESP-NOW encryption key (hex, padded to 16 bytes)
 poetry run canbridge mac                    # print the device MAC address
 poetry run canbridge dump -o bus.pcapng      # pcapng (SocketCAN frames), quiet by default
 poetry run canbridge dump --format pcap     # classic pcap instead
@@ -116,7 +117,7 @@ The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/se
 │   ├── main.c              # app entry: init modules, start tasks
 │   ├── config.c/.h         # NVS-backed settings
 │   ├── can.c/.h            # TWAI driver, bitrate auto-detect, error recovery
-│   ├── link.c/.h           # ESP-NOW beacons, peer table, frame transport
+│   ├── link.c/.h           # ESP-NOW broadcast transport, group filter
 │   ├── bridge.c/.h         # routing, batching, dedupe, counters
 │   └── serial.c/.h         # framed binary protocol over UART0
 ├── cli
@@ -159,7 +160,7 @@ To change an ESP-IDF setting permanently, edit `sdkconfig.defaults`, delete `sdk
 ## Key settings
 
 - **PSRAM** (`sdkconfig.defaults`): `CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_MODE_OCT=y`, `CONFIG_SPIRAM_SPEED_80M=y` - matches the board's 8 MB octal PSRAM.
-- **Flash**: 4 MB - `CONFIG_ESPTOOLPY_FLASHSIZE_4MB` in `sdkconfig.defaults` and `board_upload.flash_size` in `platformio.ini`. The ROM boot log reports a 4 MB chip; the board definition defaults to 8 MB. If `esptool.py flash_id` ever shows a larger chip, raise both.
+- **Flash**: 8 MB - `CONFIG_ESPTOOLPY_FLASHSIZE_8MB` in `sdkconfig.defaults` and `board_upload.flash_size` in `platformio.ini`. Verified on the device with `esptool.py flash_id` (the bootloader log's "SPI Flash Size" line reflects the firmware's build config, not the chip).
 - **Partitions**: `partitions.csv` gives the app 3 MB (the IDF default is 1 MB, which the Wi-Fi/ESP-NOW firmware nearly filled).
 - **FreeRTOS tick**: 1 kHz (`CONFIG_FREERTOS_HZ=1000`) for the 1 ms batching window.
 - **Console**: `CONFIG_ESP_CONSOLE_NONE` - UART0 is owned by the bridge protocol, and `ESP_LOG` output is forwarded to the host as framed log events.

@@ -81,7 +81,7 @@ def parse_can_frame(text: str) -> protocol.CanFrame:
 
 def cmd_info(args: argparse.Namespace) -> int:
     with open_device(args) as dev:
-        print(dev.info())
+        print(dev.info().format())
     return 0
 
 
@@ -113,9 +113,17 @@ def cmd_set(args: argparse.Namespace) -> int:
                 print("CAN bitrate set to auto")
         elif args.key == "channel":
             channel = int(args.value, 0)
-            if not 0 <= channel <= 13:
-                raise SystemExit("channel must be 0 (auto) or 1..13")
+            if not 1 <= channel <= 13:
+                raise SystemExit("channel must be 1..13")
             dev.set_channel(channel)
+        elif args.key == "key":
+            try:
+                key = bytes.fromhex(args.value)
+            except ValueError:
+                raise SystemExit("key must be a hex string, e.g. fade69deaf")
+            if len(key) > 16:
+                raise SystemExit("key is at most 16 bytes (32 hex digits)")
+            dev.set_key(key.ljust(16, b"\x00"))
         print(f"{args.key} updated")
     return 0
 
@@ -248,7 +256,7 @@ def cmd_shell(args: argparse.Namespace) -> int:
 
 def cmd_stats(args: argparse.Namespace) -> int:
     with open_device(args) as dev:
-        text = dev.info()
+        text = dev.info().format()
     for line in text.splitlines():
         if line.startswith(("stats=", "can_state=")):
             print(line)
@@ -279,8 +287,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mac", help="print the device MAC address").set_defaults(func=cmd_mac)
 
     p_set = sub.add_parser("set", help="change a setting")
-    p_set.add_argument("key", choices=["group", "bitrate", "channel"])
-    p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 0..13")
+    p_set.add_argument("key", choices=["group", "bitrate", "channel", "key"])
+    p_set.add_argument(
+        "value",
+        help="group 0..255, bitrate kbit/s or 'auto', channel 1..13, key hex (padded to 16 bytes)",
+    )
     p_set.set_defaults(func=cmd_set)
 
     p_dump = sub.add_parser("dump", help="stream CAN frames to a capture file")

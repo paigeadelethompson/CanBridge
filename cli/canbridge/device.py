@@ -24,6 +24,36 @@ class Device:
         # boot logs may still be in the buffer; the protocol parser resyncs anyway
         self.ser.reset_input_buffer()
         self._parser = protocol.FrameParser()
+        self.reset_and_wait()
+
+    def reset_and_wait(self, timeout: float = 10.0) -> bool:
+        """Reset the board and wait until it answers.
+
+        Opening the port toggles DTR/RTS, which resets the ESP32 through the
+        auto-reset circuit. Do it deterministically, then wait for the app to
+        boot before sending commands - the ROM bootloader discards UART input.
+        """
+        try:
+            self.ser.dtr = False
+            self.ser.rts = True
+            time.sleep(0.1)
+            self.ser.rts = False
+        except (OSError, serial.SerialException):
+            pass
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                self.send(protocol.CMD_GET_INFO)
+            except serial.SerialException:
+                return False
+            info = protocol.DeviceInfo()
+            for etype, payload in self.events(0.7):
+                if etype == protocol.EVT_INFO:
+                    info.apply(payload)
+            if info.mac:
+                return True
+        return False
 
     def close(self) -> None:
         self.ser.close()
@@ -79,19 +109,17 @@ class Device:
 
     # -- high level -------------------------------------------------------
 
-    def info(self, timeout: float = 0.8) -> str:
+    def info(self, timeout: float = 0.8) -> protocol.DeviceInfo:
         self.send(protocol.CMD_GET_INFO)
-        chunks: List[str] = []
+        info = protocol.DeviceInfo()
         for etype, payload in self.events(timeout):
             if etype == protocol.EVT_INFO:
-                chunks.append(payload.decode("utf-8", "replace"))
-        return "".join(chunks)
+                info.apply(payload)
+        return info
 
     def mac(self, timeout: float = 0.8) -> Optional[str]:
-        for line in self.info(timeout).splitlines():
-            if line.startswith("mac="):
-                return line.split("=", 1)[1]
-        return None
+        mac = self.info(timeout).mac
+        return protocol.format_mac(mac) if mac else None
 
     def set_group(self, group: int) -> None:
         self.command(protocol.CMD_SET_GROUP, bytes([group]))
@@ -101,6 +129,11 @@ class Device:
 
     def set_channel(self, channel: int) -> None:
         self.command(protocol.CMD_SET_CHANNEL, bytes([channel]))
+
+    def set_key(self, key: bytes) -> None:
+        if len(key) != 16:
+            raise ValueError("the ESP-NOW key must be 16 bytes")
+        self.command(protocol.CMD_SET_KEY, key)
 
     def set_dump(self, on: bool) -> None:
         self.command(protocol.CMD_DUMP, bytes([1 if on else 0]))

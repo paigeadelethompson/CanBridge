@@ -37,5 +37,5 @@
   <text x="640" y="248" text-anchor="middle" font-size="12" fill="#555">2.4 GHz</text>
   <text x="640" y="266" text-anchor="middle" font-size="12" fill="#555">every node sees every other node</text>
 
-  <text x="450" y="425" text-anchor="middle" font-size="12" fill="#555">No fixed device count - peers appear and disappear automatically (5 s timeout). One device per CAN bus.</text>
+  <text x="450" y="425" text-anchor="middle" font-size="12" fill="#555">No device count and no pairing - nodes broadcast and filter by group. One device per CAN bus.</text>
 </svg>

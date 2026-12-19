@@ -11,8 +11,8 @@ checksum = XOR of type, the two length bytes and the payload bytes.
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
-from typing import Iterator, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Iterator, List, Optional, Tuple
 
 MAGIC = b"\xCB\x52"
 MAX_PAYLOAD = 256
@@ -21,7 +21,7 @@ MAX_PAYLOAD = 256
 CMD_SET_GROUP = 0x01
 CMD_SET_BITRATE = 0x02
 CMD_SET_CHANNEL = 0x03
-# 0x04 reserved
+CMD_SET_KEY = 0x04
 CMD_GET_INFO = 0x05
 CMD_DUMP = 0x06
 CMD_INJECT = 0x07
@@ -41,7 +41,26 @@ CAN_DIR_RADIO = 1
 FLAG_EXTD = 0x01
 FLAG_RTR = 0x02
 
+INFO_CONFIG = 1
+INFO_STATS = 3
+
+STATS_FIELDS = (
+    "local_rx",
+    "radio_tx",
+    "radio_rx",
+    "can_tx",
+    "dropped_local",
+    "dropped_radio",
+    "tx_fail",
+    "dedupe",
+    "send_fail",
+)
+
 CAN_FRAME_STRUCT = "<IBB8s"
+
+
+def format_mac(mac: bytes) -> str:
+    return ":".join(f"{byte:02x}" for byte in mac)
 
 
 def build_frame(msg_type: int, payload: bytes = b"") -> bytes:
@@ -145,3 +164,52 @@ class FrameParser:
                 continue
             del self._buf[:total]
             yield msg_type, payload
+
+
+@dataclass
+class DeviceInfo:
+    """Structured INFO snapshot; text output is a CLI concern."""
+
+    mac: bytes = b""
+    group: int = 0
+    bitrate: int = 0
+    channel: int = 0
+    stats: dict = field(default_factory=dict)
+    can_state: int = 0
+    tx_err: int = 0
+    rx_err: int = 0
+    bus_err: int = 0
+
+    def apply(self, payload: bytes) -> bool:
+        if not payload:
+            return False
+        kind = payload[0]
+        if kind == INFO_CONFIG and len(payload) >= 13:
+            self.group = payload[1]
+            self.bitrate = struct.unpack_from("<I", payload, 2)[0]
+            self.channel = payload[6]
+            self.mac = bytes(payload[7:13])
+        elif kind == INFO_STATS and len(payload) >= 50:
+            values = struct.unpack_from("<9I", payload, 1)
+            self.stats = dict(zip(STATS_FIELDS, values))
+            self.can_state = payload[37]
+            self.tx_err, self.rx_err, self.bus_err = struct.unpack_from("<3I", payload, 38)
+        else:
+            return False
+        return True
+
+    def format(self) -> str:
+        lines = [
+            f"group={self.group}",
+            f"bitrate={self.bitrate}",
+            f"channel={self.channel}",
+            f"mac={format_mac(self.mac)}",
+        ]
+        if self.stats:
+            stats = " ".join(f"{key}:{value}" for key, value in self.stats.items())
+            lines.append(f"stats={stats}")
+        lines.append(
+            f"can_state={self.can_state} tx_err={self.tx_err} rx_err={self.rx_err} "
+            f"bus_err={self.bus_err}"
+        )
+        return "\n".join(lines)

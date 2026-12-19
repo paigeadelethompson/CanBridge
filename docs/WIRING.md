@@ -16,8 +16,8 @@ viewer and can be diffed as text.
 ![Bridge topology](img/bridge-topology.svg)
 
 One device per CAN bus. All devices in the same `group` (and on the same Wi-Fi
-channel) form one logical bus. There is no fixed device count - peers are
-discovered by beacons and expire after 5 s.
+channel) form one logical bus. There is no device count and no pairing - nodes
+simply broadcast and filter by group.
 
 ## WCMCU-230 (SN65HVD230, 3.3 V)
 

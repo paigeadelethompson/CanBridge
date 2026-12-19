@@ -11,10 +11,11 @@ CONFIG_SPIRAM_USE_MALLOC=y
 # No IDF console: UART0 is owned by the serial protocol (serial.c), which also
 # forwards ESP_LOG output to the host as framed log events.
 CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
-# ---- Flash: 4 MB (reported by the ROM boot log) ----
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# ---- Flash: 8 MB (verified with esptool flash_id) ----
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 
 # ---- Main task ----
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

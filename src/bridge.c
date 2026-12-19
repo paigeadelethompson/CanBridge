@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "leds.h"
 #include "link.h"
 #include "serial.h"
 
@@ -114,6 +115,7 @@ void bridge_local_can_rx(const twai_message_t *msg, void *arg)
 {
     __atomic_fetch_add(&s_stats.local_rx, 1, __ATOMIC_RELAXED);
     content_seen(frame_hash(msg), now_ms());
+    leds_signal(LED_ACTIVITY_CAN);
 
     if (xQueueSend(s_local_q, msg, 0) != pdTRUE) {
         __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
@@ -136,6 +138,7 @@ void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, const twai_message_t
             continue;
         }
         __atomic_fetch_add(&s_stats.radio_rx, 1, __ATOMIC_RELAXED);
+        leds_signal(LED_ACTIVITY_LINK);
         if (xQueueSend(s_radio_q, &msgs[i], 0) != pdTRUE) {
             __atomic_fetch_add(&s_stats.dropped_radio, 1, __ATOMIC_RELAXED);
         }
@@ -158,6 +161,7 @@ static void bridge_tx_task(void *arg)
 
         if (link_send_frames(batch, (uint8_t)n) == ESP_OK) {
             __atomic_fetch_add(&s_stats.radio_tx, n, __ATOMIC_RELAXED);
+            leds_signal(LED_ACTIVITY_LINK);
         } else {
             __atomic_fetch_add(&s_stats.send_fail, n, __ATOMIC_RELAXED);
         }
