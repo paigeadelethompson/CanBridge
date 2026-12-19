@@ -7,6 +7,8 @@ CAN bus A -- node 1 )))  ESP-NOW  ((( node 2 -- CAN bus B
                                   ((( node 3 -- CAN bus C
 ```
 
+![Bridge topology](docs/img/bridge-topology.svg)
+
 Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) and Python (host CLI). `NXRX` is the product/device string of the Waveshare **ESP32-S3-DEV-KIT-NXRX** board.
 
 ## How the bridge works
@@ -60,6 +62,14 @@ Wiring options:
    - 3.3 V -> VCC, GND -> GND, CAN_H/CAN_L -> bus
 2. **HW-184 as an SPI CAN controller** (a second, independent CAN channel): the module is 5 V, so level-shift the SPI lines (5 V MISO needs a divider).
 3. **HW-184 only as a TJA1050 transceiver**: possible, but the TJA1050 is 5 V - its RXD output needs a level shifter/divider before the S3. Prefer the WCMCU-230.
+
+![WCMCU-230 wiring](docs/img/wiring-wcmcu230.svg)
+
+![HW-184 wiring](docs/img/wiring-hw184.svg)
+
+![CAN termination](docs/img/termination.svg)
+
+More detail and pin tables: [docs/WIRING.md](docs/WIRING.md).
 
 ### Pin caveats
 
