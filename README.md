@@ -29,8 +29,25 @@ On Linux these are usually `/dev/ttyACM*` (native) and `/dev/ttyUSB*` (CH343); o
 ### CAN
 
 - The **ESP32-S3 chip** contains the **TWAI** CAN controller (classic CAN 2.0, ISO 11898-1 - not CAN-FD).
-- The **board** has **no CAN transceiver**. To connect to a real bus you need an external transceiver (e.g. SN65HVD230 for 3.3 V, or TJA1050/MCP2551 with a 5 V supply), plus bus termination.
+- The **board** has **no CAN transceiver**. To connect to a real bus you need an external transceiver, plus bus termination (120 Ω at each end).
 - Boards with CAN built in: Waveshare ESP32-S3-RS485-CAN or ESP32-S3-CAN-2CH.
+
+#### Using the HW-184 and WCMCU-230 modules
+
+- **HW-184**: MCP2515 CAN controller + TJA1050 transceiver on SPI, designed for 5 V systems.
+- **WCMCU-230**: CAN transceiver module (typically SN65HVD230, 3.3 V). Check the chip markings on yours: if it is an SN65HVD230 it connects directly to the ESP32-S3.
+
+The S3 already contains a CAN controller (TWAI), so the MCP2515 on the HW-184 is not required - only a transceiver is needed:
+
+1. **WCMCU-230 as the transceiver (if SN65HVD230, 3.3 V)** - recommended:
+   - S3 `GPIO4` (TWAI TX) -> module `CTX/TXD`
+   - S3 `GPIO5` (TWAI RX) -> module `CRX/RXD`
+   - 3.3 V -> VCC, GND -> GND, CAN_H/CAN_L -> bus
+   - No level shifting needed.
+2. **HW-184 as an SPI CAN controller** (a second, independent CAN channel):
+   - SPI: SCK/CS/MOSI on free GPIOs, MISO back to the S3
+   - The module is 5 V: power it from 5 V and level-shift the SPI lines (5 V MISO needs a divider), or power the MCP2515 side from 3.3 V with the TJA1050 removed.
+3. **HW-184 only as a TJA1050 transceiver for the S3's TWAI**: possible, but the TJA1050 is 5 V - its RXD output needs a level shifter/divider before the S3 and 3.3 V drive into TXD is marginal. Prefer the WCMCU-230.
 
 ### Pin caveats
 
