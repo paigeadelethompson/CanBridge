@@ -102,6 +102,8 @@ poetry run canbridge reboot
 
 Use `--port /dev/cuaU2` (or `CANBRIDGE_PORT`) if the port is not auto-detected.
 
+Capture files written by `dump` use the standard pcap/pcapng encoding for CAN: each record is a Linux **SocketCAN** frame (link type 227) - a 16-byte `struct can_frame` with a 4-byte CAN ID plus flag bits, the DLC and up to 8 data bytes. "SocketCAN" is just the Linux CAN subsystem whose frame layout became the de-facto interchange format; Wireshark and can-utils read it directly. See [`docs/CAN.md`](docs/CAN.md) for the details.
+
 The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/serial.h`](src/serial.h) and mirrored by [`cli/canbridge/protocol.py`](cli/canbridge/protocol.py).
 
 ## Project layout
