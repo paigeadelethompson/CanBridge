@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" font-family="Helvetica,Arial,sans-serif" font-size="14">
+  <rect width="860" height="470" fill="#ffffff"/>
+  <text x="430" y="32" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">ESP32-S3 ↔ WCMCU-230 (SN65HVD230)</text>
+  <text x="430" y="54" text-anchor="middle" font-size="13" fill="#555">3.3 V CAN transceiver - direct connection, no level shifting</text>
+
+  <!-- ESP32-S3 board -->
+  <rect x="40" y="90" width="300" height="260" rx="10" fill="#f5f6f8" stroke="#333" stroke-width="1.5"/>
+  <text x="190" y="120" text-anchor="middle" font-weight="bold" fill="#222">ESP32-S3-DEV-KIT-NXRX</text>
+  <text x="190" y="138" text-anchor="middle" font-size="12" fill="#666">TWAI controller</text>
+
+  <!-- ESP pins (right edge x=340) -->
+  <text x="328" y="155" text-anchor="end" fill="#222">GPIO4 (CAN TX)</text>
+  <circle cx="340" cy="150" r="4.5" fill="#e67e22"/>
+  <text x="328" y="195" text-anchor="end" fill="#222">GPIO5 (CAN RX)</text>
+  <circle cx="340" cy="190" r="4.5" fill="#27ae60"/>
+  <text x="328" y="235" text-anchor="end" fill="#222">3V3</text>
+  <circle cx="340" cy="230" r="4.5" fill="#c0392b"/>
+  <text x="328" y="275" text-anchor="end" fill="#222">GND</text>
+  <circle cx="340" cy="270" r="4.5" fill="#111111"/>
+
+  <!-- wires -->
+  <path d="M340 150 H520" stroke="#e67e22" stroke-width="3" fill="none"/>
+  <path d="M340 190 H520" stroke="#27ae60" stroke-width="3" fill="none"/>
+  <path d="M340 230 H520" stroke="#c0392b" stroke-width="3" fill="none"/>
+  <path d="M340 270 H520" stroke="#111111" stroke-width="3" fill="none"/>
+  <text x="430" y="142" text-anchor="middle" font-size="12" fill="#e67e22">CAN TX</text>
+  <text x="430" y="182" text-anchor="middle" font-size="12" fill="#27ae60">CAN RX</text>
+  <text x="430" y="222" text-anchor="middle" font-size="12" fill="#c0392b">3.3 V</text>
+  <text x="430" y="262" text-anchor="middle" font-size="12" fill="#111111">GND</text>
+
+  <!-- WCMCU-230 -->
+  <rect x="520" y="90" width="300" height="260" rx="10" fill="#f5f6f8" stroke="#333" stroke-width="1.5"/>
+  <text x="670" y="120" text-anchor="middle" font-weight="bold" fill="#222">WCMCU-230</text>
+  <text x="670" y="138" text-anchor="middle" font-size="12" fill="#666">SN65HVD230 transceiver</text>
+
+  <text x="532" y="155" fill="#222">CTX / TXD</text>
+  <circle cx="520" cy="150" r="4.5" fill="#e67e22"/>
+  <text x="532" y="195" fill="#222">CRX / RXD</text>
+  <circle cx="520" cy="190" r="4.5" fill="#27ae60"/>
+  <text x="532" y="235" fill="#222">VCC</text>
+  <circle cx="520" cy="230" r="4.5" fill="#c0392b"/>
+  <text x="532" y="275" fill="#222">GND</text>
+  <circle cx="520" cy="270" r="4.5" fill="#111111"/>
+
+  <!-- CAN_H / CAN_L at bottom edge -->
+  <text x="620" y="342" text-anchor="middle" fill="#222">CAN_H</text>
+  <circle cx="620" cy="350" r="4.5" fill="#2980b9"/>
+  <text x="720" y="342" text-anchor="middle" fill="#222">CAN_L</text>
+  <circle cx="720" cy="350" r="4.5" fill="#16a085"/>
+  <path d="M620 350 V400" stroke="#2980b9" stroke-width="3" fill="none"/>
+  <path d="M720 350 V425" stroke="#16a085" stroke-width="3" fill="none"/>
+
+  <!-- bus -->
+  <path d="M480 400 H830" stroke="#2980b9" stroke-width="4" fill="none"/>
+  <path d="M480 425 H830" stroke="#16a085" stroke-width="4" fill="none"/>
+  <text x="470" y="405" text-anchor="end" font-size="12" fill="#2980b9">CAN_H</text>
+  <text x="470" y="430" text-anchor="end" font-size="12" fill="#16a085">CAN_L</text>
+  <text x="655" y="455" text-anchor="middle" font-size="12" fill="#555">to CAN bus - 120 Ω termination at both ends</text>
+</svg>

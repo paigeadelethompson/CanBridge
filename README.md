@@ -118,7 +118,9 @@ The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/se
 │       └── cli.py          # argparse entry point
 ├── docs
 │   ├── CAN.md              # CAN bus background notes
-│   └── ESP-NOW.md          # ESP-NOW background notes
+│   ├── ESP-NOW.md          # ESP-NOW background notes
+│   ├── WIRING.md           # wiring guide (diagrams below)
+│   └── img                 # hand-written SVG wiring diagrams
 ├── .clang-format
 ├── .gitignore
 ├── README.md

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 340" font-family="Helvetica,Arial,sans-serif" font-size="14">
+  <rect width="860" height="340" fill="#ffffff"/>
+  <text x="430" y="30" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">CAN bus termination</text>
+
+  <!-- differential pair -->
+  <path d="M90 130 H770" stroke="#2980b9" stroke-width="3" fill="none"/>
+  <path d="M90 180 H770" stroke="#16a085" stroke-width="3" fill="none"/>
+  <text x="82" y="135" text-anchor="end" font-size="12" fill="#2980b9">CAN_H</text>
+  <text x="82" y="185" text-anchor="end" font-size="12" fill="#16a085">CAN_L</text>
+
+  <!-- termination resistors -->
+  <rect x="100" y="140" width="20" height="30" rx="3" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="96" y="160" text-anchor="end" fill="#222">120 Ω</text>
+  <rect x="740" y="140" width="20" height="30" rx="3" fill="#ffffff" stroke="#333" stroke-width="1.5"/>
+  <text x="766" y="160" fill="#222">120 Ω</text>
+  <text x="430" y="118" text-anchor="middle" font-size="12" fill="#555">one resistor at each physical end - 2 total, not one per node</text>
+
+  <!-- nodes -->
+  <g>
+    <path d="M242 130 V215" stroke="#2980b9" stroke-width="2"/>
+    <path d="M258 180 V215" stroke="#16a085" stroke-width="2"/>
+    <circle cx="242" cy="130" r="3" fill="#2980b9"/>
+    <circle cx="258" cy="180" r="3" fill="#16a085"/>
+    <rect x="205" y="215" width="90" height="36" rx="6" fill="#f5f6f8" stroke="#333" stroke-width="1.2"/>
+    <text x="250" y="238" text-anchor="middle" font-size="12" fill="#222">node</text>
+  </g>
+  <g>
+    <path d="M412 130 V215" stroke="#2980b9" stroke-width="2"/>
+    <path d="M428 180 V215" stroke="#16a085" stroke-width="2"/>
+    <circle cx="412" cy="130" r="3" fill="#2980b9"/>
+    <circle cx="428" cy="180" r="3" fill="#16a085"/>
+    <rect x="375" y="215" width="90" height="36" rx="6" fill="#f5f6f8" stroke="#333" stroke-width="1.2"/>
+    <text x="420" y="238" text-anchor="middle" font-size="12" fill="#222">node</text>
+  </g>
+  <g>
+    <path d="M582 130 V215" stroke="#2980b9" stroke-width="2"/>
+    <path d="M598 180 V215" stroke="#16a085" stroke-width="2"/>
+    <circle cx="582" cy="130" r="3" fill="#2980b9"/>
+    <circle cx="598" cy="180" r="3" fill="#16a085"/>
+    <rect x="545" y="215" width="90" height="36" rx="6" fill="#f5f6f8" stroke="#333" stroke-width="1.2"/>
+    <text x="590" y="238" text-anchor="middle" font-size="12" fill="#222">node</text>
+  </g>
+
+  <text x="430" y="292" text-anchor="middle" font-size="12" fill="#555">Many transceiver modules (HW-184, WCMCU-230) already have a 120 Ω resistor onboard - check before adding another.</text>
+  <text x="430" y="312" text-anchor="middle" font-size="12" fill="#555">Keep stubs short (a few cm at 500 kbit/s) and use one common ground reference.</text>
+</svg>

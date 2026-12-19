@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" font-family="Helvetica,Arial,sans-serif" font-size="14">
+  <rect width="900" height="440" fill="#ffffff"/>
+  <text x="450" y="32" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">Bridge topology</text>
+  <text x="450" y="54" text-anchor="middle" font-size="13" fill="#555">any number of nodes - same group and channel means one logical CAN bus</text>
+
+  <!-- CAN buses -->
+  <path d="M50 120 H230" stroke="#444444" stroke-width="6" stroke-linecap="round"/>
+  <text x="140" y="106" text-anchor="middle" fill="#222">CAN bus A</text>
+  <path d="M50 240 H230" stroke="#444444" stroke-width="6" stroke-linecap="round"/>
+  <text x="140" y="226" text-anchor="middle" fill="#222">CAN bus B</text>
+  <path d="M50 360 H230" stroke="#444444" stroke-width="6" stroke-linecap="round"/>
+  <text x="140" y="346" text-anchor="middle" fill="#222">CAN bus C</text>
+
+  <!-- nodes -->
+  <path d="M230 120 H270" stroke="#444444" stroke-width="3"/>
+  <path d="M230 240 H270" stroke="#444444" stroke-width="3"/>
+  <path d="M230 360 H270" stroke="#444444" stroke-width="3"/>
+
+  <rect x="270" y="90" width="200" height="60" rx="8" fill="#f5f6f8" stroke="#333" stroke-width="1.5"/>
+  <text x="370" y="117" text-anchor="middle" fill="#222">ESP32-S3 #1</text>
+  <text x="370" y="136" text-anchor="middle" font-size="12" fill="#666">group 1</text>
+
+  <rect x="270" y="210" width="200" height="60" rx="8" fill="#f5f6f8" stroke="#333" stroke-width="1.5"/>
+  <text x="370" y="237" text-anchor="middle" fill="#222">ESP32-S3 #2</text>
+  <text x="370" y="256" text-anchor="middle" font-size="12" fill="#666">group 1</text>
+
+  <rect x="270" y="330" width="200" height="60" rx="8" fill="#f5f6f8" stroke="#333" stroke-width="1.5"/>
+  <text x="370" y="357" text-anchor="middle" fill="#222">ESP32-S3 #3</text>
+  <text x="370" y="376" text-anchor="middle" font-size="12" fill="#666">group 1</text>
+
+  <!-- radio mesh -->
+  <ellipse cx="640" cy="240" rx="200" ry="150" fill="none" stroke="#888888" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <path d="M470 120 C560 160, 560 200, 640 240" fill="none" stroke="#2980b9" stroke-width="2" stroke-dasharray="5 4"/>
+  <path d="M470 240 H640" fill="none" stroke="#2980b9" stroke-width="2" stroke-dasharray="5 4"/>
+  <path d="M470 360 C560 320, 560 280, 640 240" fill="none" stroke="#2980b9" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="640" y="228" text-anchor="middle" font-weight="bold" fill="#2980b9">ESP-NOW</text>
+  <text x="640" y="248" text-anchor="middle" font-size="12" fill="#555">2.4 GHz</text>
+  <text x="640" y="266" text-anchor="middle" font-size="12" fill="#555">every node sees every other node</text>
+
+  <text x="450" y="425" text-anchor="middle" font-size="12" fill="#555">No fixed device count - peers appear and disappear automatically (5 s timeout). One device per CAN bus.</text>
+</svg>
