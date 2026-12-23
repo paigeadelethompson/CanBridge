@@ -7,9 +7,12 @@
 
 #include "bridge.h"
 
+#include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "can.h"
+#include "config.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -17,206 +20,286 @@
 #include "freertos/task.h"
 #include "leds.h"
 #include "link.h"
+#include "route.h"
 #include "serial.h"
 
 static const char *TAG = "bridge";
 
-#define BRIDGE_QUEUE_LEN 128
 #define BRIDGE_BATCH_WAIT_MS 1
-#define BRIDGE_CONTENT_WINDOW_MS 5
-#define ORIGIN_RING_LEN 128
-#define CONTENT_RING_LEN 64
 
 typedef struct {
-    uint32_t mac_hash;
-    uint16_t seq;
-} origin_key_t;
+    can_frame_t frame;
+    uint8_t src_group; // radio batches: group to send in; local egress: unused
+} queued_frame_t;
 
-typedef struct {
-    uint32_t hash;
-    uint32_t ts;
-} content_key_t;
-
-static QueueHandle_t s_local_q;
-static QueueHandle_t s_radio_q;
+static QueueHandle_t s_can_tx_q[CAN_MAX_BUSES];
+static QueueHandle_t s_radio_q[CAN_MAX_BUSES]; // per source bus, batch-homogeneous
 
 static bridge_stats_t s_stats;
-static origin_key_t s_origin_ring[ORIGIN_RING_LEN];
-static int s_origin_idx;
-static content_key_t s_content_ring[CONTENT_RING_LEN];
-static int s_content_idx;
-static portMUX_TYPE s_content_lock = portMUX_INITIALIZER_UNLOCKED;
+static route_config_t s_route_cfg;
+static route_origin_ring_t s_origin_ring;
+static route_suppress_t s_suppress;
+static portMUX_TYPE s_suppress_lock = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool s_dump;
+static volatile uint8_t s_dump_mask = 0x7;
 
 static uint32_t now_ms(void)
 {
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
-static uint32_t mac_hash(const uint8_t mac[6])
+void bridge_reload_config(void)
 {
-    return ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
-}
-
-static uint32_t frame_hash(const twai_message_t *msg)
-{
-    uint32_t h = 2166136261u ^ msg->identifier ^ ((uint32_t)msg->data_length_code << 24);
-    h ^= msg->extd ? 1u : 0u;
-    h ^= msg->rtr ? 2u : 0u;
-    for (int i = 0; i < msg->data_length_code && i < 8; i++) {
-        h ^= msg->data[i];
-        h *= 16777619u;
+    s_route_cfg.bus_count = CAN_BUS_COUNT;
+    for (int i = 0; i < CAN_MAX_BUSES; i++) {
+        s_route_cfg.bus_enabled[i] = i < CAN_BUS_COUNT && g_config.bus[i].enabled;
+        s_route_cfg.group[i] = g_config.bus[i].group;
     }
-    return h;
+    s_route_cfg.gateway = g_config.gateway;
 }
 
-// Exact duplicate detection for radio packets: (origin, seq) is unique.
-static bool origin_seen(uint32_t mh, uint16_t seq)
+// Drop-oldest enqueue: a bridge should bound latency, not preserve stale
+// frames. Evictions are counted per egress.
+static bool enqueue_drop_oldest(QueueHandle_t q, const queued_frame_t *item, uint32_t *drop_counter)
 {
-    for (int i = 0; i < ORIGIN_RING_LEN; i++) {
-        if (s_origin_ring[i].seq == seq && s_origin_ring[i].mac_hash == mh) {
+    if (xQueueSend(q, item, 0) == pdTRUE) {
+        return true;
+    }
+    queued_frame_t evicted;
+    if (xQueueReceive(q, &evicted, 0) == pdTRUE) {
+        __atomic_fetch_add(drop_counter, 1, __ATOMIC_RELAXED);
+        if (xQueueSend(q, item, 0) == pdTRUE) {
             return true;
         }
     }
-    s_origin_ring[s_origin_idx] = (origin_key_t){.mac_hash = mh, .seq = seq};
-    s_origin_idx = (s_origin_idx + 1) % ORIGIN_RING_LEN;
+    __atomic_fetch_add(drop_counter, 1, __ATOMIC_RELAXED);
     return false;
 }
 
-// Short-window duplicate detection for identical frames arriving twice
-// (e.g. two bridge nodes on the same bus, or our own frame echoed back).
-static bool content_seen(uint32_t hash, uint32_t now)
+// Returns true if this ingress is an echo of a frame we already handled.
+static bool suppression_check_and_record(uint32_t hash, uint8_t src_index, uint32_t dest_mask,
+                                         uint32_t now)
 {
-    bool seen = false;
-    portENTER_CRITICAL(&s_content_lock);
-    for (int i = 0; i < CONTENT_RING_LEN; i++) {
-        if (s_content_ring[i].hash == hash &&
-            now - s_content_ring[i].ts < BRIDGE_CONTENT_WINDOW_MS) {
-            seen = true;
-            break;
+    bool echo;
+    portENTER_CRITICAL(&s_suppress_lock);
+    echo = route_suppress_match(&s_suppress, hash, src_index, now,
+                                CONFIG_CANBRIDGE_SUPPRESS_WINDOW_MS);
+    if (!echo) {
+        route_suppress_record(&s_suppress, hash, src_index, now);
+        for (int i = 0; i < 3; i++) {
+            if (dest_mask & (1u << i)) {
+                route_suppress_record(&s_suppress, hash, (uint8_t)i, now);
+            }
         }
     }
-    if (!seen) {
-        s_content_ring[s_content_idx] = (content_key_t){.hash = hash, .ts = now};
-        s_content_idx = (s_content_idx + 1) % CONTENT_RING_LEN;
-    }
-    portEXIT_CRITICAL(&s_content_lock);
-    return seen;
+    portEXIT_CRITICAL(&s_suppress_lock);
+    return echo;
 }
 
-static void dump_enqueue(uint8_t dir, const uint8_t *origin, const twai_message_t *msg)
+static void dump_event(uint8_t dir, uint8_t bus, const uint8_t *origin, const can_frame_t *frame)
 {
-    if (s_dump) {
-        serial_event_can(dir, origin, msg);
+    if (!s_dump) {
+        return;
+    }
+    uint8_t bit = dir == SERIAL_CAN_DIR_RADIO ? 0x4 : (uint8_t)(1u << bus);
+    if (s_dump_mask & bit) {
+        serial_event_can(dir, bus, origin, frame);
     }
 }
 
-void bridge_local_can_rx(const twai_message_t *msg, void *arg)
+static void dispatch(const can_frame_t *frame, uint8_t src, uint8_t radio_group,
+                     const uint8_t *origin)
 {
-    __atomic_fetch_add(&s_stats.local_rx, 1, __ATOMIC_RELAXED);
-    content_seen(frame_hash(msg), now_ms());
-    leds_signal(LED_ACTIVITY_CAN);
-
-    if (xQueueSend(s_local_q, msg, 0) != pdTRUE) {
-        __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
-    }
-    dump_enqueue(SERIAL_CAN_DIR_LOCAL, NULL, msg);
-}
-
-void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, const twai_message_t *msgs,
-                     uint8_t count)
-{
-    if (origin_seen(mac_hash(origin), seq)) {
+    uint32_t dest = route_destinations(&s_route_cfg, src, radio_group);
+    uint8_t src_index = src == CAN_SRC_RADIO ? 2 : src;
+    if (suppression_check_and_record(route_frame_hash(frame), src_index, dest, now_ms())) {
+        __atomic_fetch_add(&s_stats.suppressed, 1, __ATOMIC_RELAXED);
         __atomic_fetch_add(&s_stats.dedupe, 1, __ATOMIC_RELAXED);
         return;
     }
-
-    uint32_t now = now_ms();
-    for (int i = 0; i < count; i++) {
-        if (content_seen(frame_hash(&msgs[i]), now)) {
-            __atomic_fetch_add(&s_stats.dedupe, 1, __ATOMIC_RELAXED);
-            continue;
+    if (src != CAN_SRC_RADIO) {
+        dump_event(SERIAL_CAN_DIR_LOCAL, src, NULL, frame);
+    } else {
+        dump_event(SERIAL_CAN_DIR_RADIO, CAN_SRC_RADIO, origin, frame);
+    }
+    queued_frame_t item = {.frame = *frame, .src_group = 0};
+    for (int bus = 0; bus < CAN_BUS_COUNT; bus++) {
+        if (dest & CAN_DEST_BUS(bus)) {
+            if (enqueue_drop_oldest(s_can_tx_q[bus], &item, &s_stats.bus_drop[bus])) {
+                if (src != CAN_SRC_RADIO && src != bus) {
+                    __atomic_fetch_add(&s_stats.gateway_fwd[src], 1, __ATOMIC_RELAXED);
+                }
+            } else {
+                __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
+            }
         }
-        __atomic_fetch_add(&s_stats.radio_rx, 1, __ATOMIC_RELAXED);
-        leds_signal(LED_ACTIVITY_LINK);
-        if (xQueueSend(s_radio_q, &msgs[i], 0) != pdTRUE) {
-            __atomic_fetch_add(&s_stats.dropped_radio, 1, __ATOMIC_RELAXED);
+    }
+    if (dest & CAN_DEST_RADIO) {
+        item.src_group = s_route_cfg.group[src];
+        if (enqueue_drop_oldest(s_radio_q[src], &item, &s_stats.dropped_radio)) {
+            __atomic_fetch_add(&s_stats.radio_fwd[src], 1, __ATOMIC_RELAXED);
         }
-        dump_enqueue(SERIAL_CAN_DIR_RADIO, origin, &msgs[i]);
     }
 }
 
-static void bridge_tx_task(void *arg)
+void bridge_local_can_rx(uint8_t bus, const can_frame_t *frame, void *arg)
 {
-    twai_message_t batch[LINK_MAX_BATCH];
-    while (true) {
-        if (xQueueReceive(s_local_q, &batch[0], portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
-        int n = 1;
-        while (n < LINK_MAX_BATCH &&
-               xQueueReceive(s_local_q, &batch[n], pdMS_TO_TICKS(BRIDGE_BATCH_WAIT_MS)) == pdTRUE) {
-            n++;
-        }
+    (void)arg;
+    if (bus >= CAN_BUS_COUNT) {
+        return;
+    }
+    __atomic_fetch_add(&s_stats.local_rx, 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_stats.bus_rx[bus], 1, __ATOMIC_RELAXED);
+    leds_signal(bus == 0 ? LED_ACTIVITY_CAN_A : LED_ACTIVITY_CAN_B);
+    dispatch(frame, bus, 0, NULL);
+}
 
-        if (link_send_frames(batch, (uint8_t)n) == ESP_OK) {
-            __atomic_fetch_add(&s_stats.radio_tx, n, __ATOMIC_RELAXED);
-            leds_signal(LED_ACTIVITY_LINK);
-        } else {
-            __atomic_fetch_add(&s_stats.send_fail, n, __ATOMIC_RELAXED);
+void bridge_radio_rx(const uint8_t origin[6], uint16_t seq, uint8_t group, uint8_t src_bus,
+                     const can_frame_t *frames, uint8_t count)
+{
+    (void)src_bus; // origin node's bus: dump/pcap identity only, not routing
+    if (route_origin_seen(&s_origin_ring, origin, seq)) {
+        __atomic_fetch_add(&s_stats.dedupe, 1, __ATOMIC_RELAXED);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        __atomic_fetch_add(&s_stats.radio_rx, 1, __ATOMIC_RELAXED);
+        leds_signal(LED_ACTIVITY_LINK);
+        dispatch(&frames[i], CAN_SRC_RADIO, group, origin);
+    }
+}
+
+bool bridge_inject(const can_frame_t *frame, uint32_t dest_mask)
+{
+    bool any = false;
+    queued_frame_t item = {.frame = *frame, .src_group = 0};
+    for (int bus = 0; bus < CAN_BUS_COUNT; bus++) {
+        if ((dest_mask & CAN_DEST_BUS(bus)) && s_route_cfg.bus_enabled[bus]) {
+            any |= enqueue_drop_oldest(s_can_tx_q[bus], &item, &s_stats.bus_drop[bus]);
+        }
+    }
+    if (dest_mask & CAN_DEST_RADIO) {
+        // Radio inject uses bus A's group (legacy --scope all semantics).
+        if (s_route_cfg.group[0] != 0) {
+            item.src_group = s_route_cfg.group[0];
+            any |= enqueue_drop_oldest(s_radio_q[0], &item, &s_stats.dropped_radio);
+        }
+    }
+    if (any) {
+        leds_signal(LED_ACTIVITY_LINK);
+    }
+    return any;
+}
+
+void bridge_flush_bus(uint8_t bus)
+{
+    if (bus >= CAN_MAX_BUSES || !s_can_tx_q[bus]) {
+        return;
+    }
+    queued_frame_t item;
+    uint32_t flushed = 0;
+    while (xQueueReceive(s_can_tx_q[bus], &item, 0) == pdTRUE) {
+        flushed++;
+    }
+    if (flushed) {
+        __atomic_fetch_add(&s_stats.bus_drop[bus], flushed, __ATOMIC_RELAXED);
+        ESP_LOGI(TAG, "bus %u: flushed %" PRIu32 " queued frames", bus, flushed);
+    }
+}
+
+static void bridge_radio_tx_task(void *arg)
+{
+    (void)arg;
+    // One task for both source buses: link_send_frames has a static buffer
+    // and a single sequence space, and batches stay homogeneous per bus.
+    while (true) {
+        bool sent_any = false;
+        for (int bus = 0; bus < CAN_BUS_COUNT; bus++) {
+            queued_frame_t first;
+            if (xQueueReceive(s_radio_q[bus], &first, sent_any ? 0 : pdMS_TO_TICKS(2)) != pdTRUE) {
+                continue;
+            }
+            can_frame_t batch[LINK_MAX_BATCH];
+            batch[0] = first.frame;
+            int n = 1;
+            queued_frame_t item;
+            while (n < LINK_MAX_BATCH &&
+                   xQueueReceive(s_radio_q[bus], &item, pdMS_TO_TICKS(BRIDGE_BATCH_WAIT_MS)) ==
+                       pdTRUE) {
+                batch[n++] = item.frame;
+            }
+            if (link_send_frames(batch, (uint8_t)n, first.src_group, (uint8_t)bus) == ESP_OK) {
+                __atomic_fetch_add(&s_stats.radio_tx, n, __ATOMIC_RELAXED);
+                leds_signal(LED_ACTIVITY_LINK);
+            } else {
+                __atomic_fetch_add(&s_stats.send_fail, n, __ATOMIC_RELAXED);
+            }
+            sent_any = true;
         }
     }
 }
 
 static void bridge_can_tx_task(void *arg)
 {
-    twai_message_t msg;
+    uint8_t bus = (uint8_t)(uintptr_t)arg;
+    queued_frame_t item;
     while (true) {
-        if (xQueueReceive(s_radio_q, &msg, portMAX_DELAY) != pdTRUE) {
+        if (xQueueReceive(s_can_tx_q[bus], &item, portMAX_DELAY) != pdTRUE) {
             continue;
         }
-        if (can_transmit(&msg, 10)) {
+        if (can_transmit_bus(bus, &item.frame, 10)) {
             __atomic_fetch_add(&s_stats.can_tx, 1, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&s_stats.bus_tx[bus], 1, __ATOMIC_RELAXED);
         } else {
             __atomic_fetch_add(&s_stats.tx_fail, 1, __ATOMIC_RELAXED);
         }
     }
 }
 
-void bridge_forward_to_radio(const twai_message_t *msg)
-{
-    if (xQueueSend(s_local_q, msg, 0) != pdTRUE) {
-        __atomic_fetch_add(&s_stats.dropped_local, 1, __ATOMIC_RELAXED);
-        return;
-    }
-    leds_signal(LED_ACTIVITY_LINK);
-}
-
 esp_err_t bridge_init(void)
 {
-    s_local_q = xQueueCreate(BRIDGE_QUEUE_LEN, sizeof(twai_message_t));
-    s_radio_q = xQueueCreate(BRIDGE_QUEUE_LEN, sizeof(twai_message_t));
-    if (!s_local_q || !s_radio_q) {
-        return ESP_ERR_NO_MEM;
+    bridge_reload_config();
+    route_origin_ring_init(&s_origin_ring);
+    route_suppress_init(&s_suppress);
+    for (int bus = 0; bus < CAN_MAX_BUSES; bus++) {
+        s_can_tx_q[bus] = xQueueCreate(CONFIG_CANBRIDGE_QUEUE_LEN, sizeof(queued_frame_t));
+        s_radio_q[bus] = xQueueCreate(CONFIG_CANBRIDGE_QUEUE_LEN, sizeof(queued_frame_t));
+        if (!s_can_tx_q[bus] || !s_radio_q[bus]) {
+            return ESP_ERR_NO_MEM;
+        }
     }
-
-    xTaskCreatePinnedToCore(bridge_tx_task, "bridge_tx", 4096, NULL, 9, NULL, 1);
-    xTaskCreatePinnedToCore(bridge_can_tx_task, "bridge_can", 4096, NULL, 9, NULL, 1);
-    ESP_LOGI(TAG, "bridge core ready");
+    // No core pinning: C5/C6 are single-core.
+    xTaskCreate(bridge_radio_tx_task, "bridge_tx", 4096, NULL, 9, NULL);
+    for (int bus = 0; bus < CAN_BUS_COUNT; bus++) {
+        char name[12];
+        snprintf(name, sizeof(name), "bridge_c%d", bus);
+        xTaskCreate(bridge_can_tx_task, name, 4096, (void *)(uintptr_t)bus, 9, NULL);
+    }
+    ESP_LOGI(TAG, "bridge core ready: buses=%d gateway=%d", CAN_BUS_COUNT, s_route_cfg.gateway);
     return ESP_OK;
 }
 
 void bridge_get_stats(bridge_stats_t *out)
 {
-    out->local_rx = __atomic_load_n(&s_stats.local_rx, __ATOMIC_RELAXED);
-    out->radio_tx = __atomic_load_n(&s_stats.radio_tx, __ATOMIC_RELAXED);
-    out->radio_rx = __atomic_load_n(&s_stats.radio_rx, __ATOMIC_RELAXED);
-    out->can_tx = __atomic_load_n(&s_stats.can_tx, __ATOMIC_RELAXED);
-    out->dropped_local = __atomic_load_n(&s_stats.dropped_local, __ATOMIC_RELAXED);
-    out->dropped_radio = __atomic_load_n(&s_stats.dropped_radio, __ATOMIC_RELAXED);
-    out->tx_fail = __atomic_load_n(&s_stats.tx_fail, __ATOMIC_RELAXED);
-    out->dedupe = __atomic_load_n(&s_stats.dedupe, __ATOMIC_RELAXED);
-    out->send_fail = __atomic_load_n(&s_stats.send_fail, __ATOMIC_RELAXED);
+#define LOAD(field) out->field = __atomic_load_n(&s_stats.field, __ATOMIC_RELAXED)
+    LOAD(local_rx);
+    LOAD(radio_tx);
+    LOAD(radio_rx);
+    LOAD(can_tx);
+    LOAD(dropped_local);
+    LOAD(dropped_radio);
+    LOAD(tx_fail);
+    LOAD(dedupe);
+    LOAD(send_fail);
+    LOAD(suppressed);
+#undef LOAD
+    for (int i = 0; i < CAN_MAX_BUSES; i++) {
+        out->bus_rx[i] = __atomic_load_n(&s_stats.bus_rx[i], __ATOMIC_RELAXED);
+        out->bus_tx[i] = __atomic_load_n(&s_stats.bus_tx[i], __ATOMIC_RELAXED);
+        out->bus_drop[i] = __atomic_load_n(&s_stats.bus_drop[i], __ATOMIC_RELAXED);
+        out->gateway_fwd[i] = __atomic_load_n(&s_stats.gateway_fwd[i], __ATOMIC_RELAXED);
+        out->radio_fwd[i] = __atomic_load_n(&s_stats.radio_fwd[i], __ATOMIC_RELAXED);
+    }
 }
 
 void bridge_reset_stats(void)
@@ -224,12 +307,18 @@ void bridge_reset_stats(void)
     memset(&s_stats, 0, sizeof(s_stats));
 }
 
-void bridge_set_dump(bool on)
+void bridge_set_dump(bool on, uint8_t mask)
 {
     s_dump = on;
+    s_dump_mask = mask ? mask : 0x7;
 }
 
 bool bridge_get_dump(void)
 {
     return s_dump;
+}
+
+uint8_t bridge_get_dump_mask(void)
+{
+    return s_dump_mask;
 }

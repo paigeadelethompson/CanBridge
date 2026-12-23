@@ -29,6 +29,9 @@ static volatile uint32_t s_activity;
 
 esp_err_t leds_init(void)
 {
+    if (LED_RGB_GPIO < 0) {
+        return ESP_OK; // no LED on this board; all LED calls no-op
+    }
     rmt_tx_channel_config_t cfg = {
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .gpio_num = LED_RGB_GPIO,
@@ -120,12 +123,18 @@ static void leds_task(void *arg)
 {
     while (true) {
         uint32_t activity = __atomic_load_n(&s_activity, __ATOMIC_RELAXED);
-        if (activity & (1u << LED_ACTIVITY_LINK)) {
+        if (activity & (1u << LED_ACTIVITY_FAULT)) {
+            __atomic_fetch_and(&s_activity, ~(1u << LED_ACTIVITY_FAULT), __ATOMIC_RELAXED);
+            leds_set_rgb(48, 0, 0); // red: bus-off
+        } else if (activity & (1u << LED_ACTIVITY_LINK)) {
             __atomic_fetch_and(&s_activity, ~(1u << LED_ACTIVITY_LINK), __ATOMIC_RELAXED);
             leds_set_rgb(0, 48, 0); // green: ESP-NOW
-        } else if (activity & (1u << LED_ACTIVITY_CAN)) {
-            __atomic_fetch_and(&s_activity, ~(1u << LED_ACTIVITY_CAN), __ATOMIC_RELAXED);
-            leds_set_rgb(0, 48, 48); // cyan: CAN bus
+        } else if (activity & (1u << LED_ACTIVITY_CAN_B)) {
+            __atomic_fetch_and(&s_activity, ~(1u << LED_ACTIVITY_CAN_B), __ATOMIC_RELAXED);
+            leds_set_rgb(48, 0, 48); // magenta: bus B
+        } else if (activity & (1u << LED_ACTIVITY_CAN_A)) {
+            __atomic_fetch_and(&s_activity, ~(1u << LED_ACTIVITY_CAN_A), __ATOMIC_RELAXED);
+            leds_set_rgb(0, 48, 48); // cyan: bus A
         } else {
             vTaskDelay(pdMS_TO_TICKS(15));
             continue;
@@ -137,5 +146,5 @@ static void leds_task(void *arg)
 
 void leds_start(void)
 {
-    xTaskCreatePinnedToCore(leds_task, "leds", 3072, NULL, 2, NULL, 1);
+    xTaskCreate(leds_task, "leds", 3072, NULL, 2, NULL);
 }

@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(canbridge_host_tests C)
+set(CMAKE_C_STANDARD 11)
+add_executable(test_route test_route.c ../../src/route.c)
+target_include_directories(test_route PRIVATE ../../src)
+enable_testing()
+add_test(NAME route COMMAND test_route)

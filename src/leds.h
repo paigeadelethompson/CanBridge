@@ -9,12 +9,16 @@
 
 #include "esp_err.h"
 
-// On-board WS2812B RGB LED (the red LED next to it is a hard-wired power LED)
-#define LED_RGB_GPIO 38
+// WS2812B RGB LED GPIO from Kconfig (-1 = no LED, generic C5/C6 boards).
+// S3 Waveshare board: GPIO38.
+#include "sdkconfig.h"
+#define LED_RGB_GPIO CONFIG_CANBRIDGE_LED_GPIO
 
 typedef enum {
-    LED_ACTIVITY_CAN = 0,  // cyan flash: CAN bus activity
-    LED_ACTIVITY_LINK = 1, // green flash: ESP-NOW activity
+    LED_ACTIVITY_CAN_A = 0, // cyan flash: bus A activity
+    LED_ACTIVITY_LINK = 1,  // green flash: ESP-NOW activity
+    LED_ACTIVITY_CAN_B = 2, // magenta flash: bus B activity
+    LED_ACTIVITY_FAULT = 3, // red: a bus is bus-off
 } led_activity_t;
 
 esp_err_t leds_init(void);

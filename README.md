@@ -1,10 +1,20 @@
-# ESP32-S3-DEV-KIT-NXRX - CAN bridge firmware
+# CanBridge - CAN bridge / gateway firmware
 
-Firmware and host tooling that turn several ESP32-S3 dev kits into a wireless **CAN bridge**: each device sits on one CAN bus, and every bus in the same bridge group becomes one logical bus.
+Firmware and host tooling for a wireless **CAN bridge** and wired **CAN
+gateway**:
+
+- **ESP32-S3** (one TWAI controller): one device per CAN bus; every bus in
+  the same bridge group becomes one logical bus over ESP-NOW.
+- **ESP32-C6 / ESP32-C5** (two TWAI controllers, generic board): one device
+  sits on **two** CAN buses at once, gateways frames between them locally,
+  and bridges each bus to its own ESP-NOW group.
 
 ```
 CAN bus A -- node 1 )))  ESP-NOW  ((( node 2 -- CAN bus B
-                                  ((( node 3 -- CAN bus C
+
+dual node:  CAN bus A --[ TWAI0 ]-- gateway --[ TWAI1 ]-- CAN bus B
+                          |                         |
+                     ESP-NOW group A           ESP-NOW group B
 ```
 
 ![Bridge topology](docs/img/bridge-topology.svg)
@@ -13,12 +23,13 @@ Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) an
 
 ## How the bridge works
 
-- No pairing or discovery: every node simply broadcasts over **ESP-NOW** (no router needed). Nodes with the same **group** ID (and Wi-Fi channel) accept each other's frames.
-- A frame received on a node's CAN bus is broadcast in a batch and written to the CAN bus of every other node. Radio traffic is never re-broadcast, so there are no loops no matter how many nodes are around.
-- Duplicates are dropped by `(origin node, sequence)` plus a short content-hash window (covers two nodes on the same bus).
+- No pairing or discovery: every node simply broadcasts over **ESP-NOW** (no router needed). Each bus has its own **group** ID; a radio frame is delivered only to local buses in that group.
+- **Group isolation is absolute**: the gateway never carries a radio frame from group A into group B. A frame received on bus A goes to bus B (gateway, if enabled) plus radio group A; a radio frame in group A goes to bus A only (both buses if they share a group).
+- Radio traffic is never re-broadcast. Duplicates are dropped by `(origin node, sequence)` plus a directional egress-suppression window (covers two nodes on the same bus, and two dual nodes bridging the same A/B pair). Classic CAN carries no provenance, so an identical legitimate periodic frame inside the suppression window (default 5 ms) can be eaten - there is no way to do better on the wire.
+- Egress queues are drop-oldest with per-bus drop counters: a fast bus feeding a slow bus bounds latency instead of queueing stale frames.
 - Frames are batched for ~1 ms or until 16 frames, keeping latency low while avoiding one radio packet per CAN frame.
 - Each node can run a different CAN bitrate - the bridge is bitrate-transparent (500 kbit/s on one side, 250 kbit/s on the other works).
-- The ESP32-S3 TWAI controller handles classic CAN 2.0 (not CAN-FD).
+- Classic CAN 2.0 only on every target. The C5 controllers are CAN-FD capable but run in classic mode; FD frames received on a C5 are dropped and counted.
 
 ## Hardware
 
@@ -33,12 +44,14 @@ Built with [PlatformIO](https://platformio.org/) + **ESP-IDF 5.5** (firmware) an
 | GPIO | pin-compatible with the Espressif ESP32-S3-DevKitC-1 |
 | Form | castellated module edges, can be soldered onto a carrier board |
 
-You need **one device per CAN bus** and a CAN transceiver on each. The firmware uses:
+You need a CAN transceiver per bus (one on S3, two on a dual C5/C6 node). Default pins (Kconfig `CANBRIDGE_BUS_*_GPIO`):
 
 | Signal | GPIO |
 |---|---|
-| CAN TX (to transceiver TXD/CTX) | `GPIO4` |
-| CAN RX (from transceiver RXD/CRX) | `GPIO5` |
+| Bus A CAN TX (to transceiver TXD/CTX) | `GPIO4` |
+| Bus A CAN RX (from transceiver RXD/CRX) | `GPIO5` |
+| Bus B CAN TX (C5/C6 only) | `GPIO6` |
+| Bus B CAN RX (C5/C6 only) | `GPIO7` |
 
 ### Serial ports
 
@@ -82,11 +95,14 @@ poetry run canbridge info                     # config, counters, CAN state
 poetry run canbridge set group 2              # bridge group
 poetry run canbridge set bitrate 250          # kbit/s, or 'auto'
 poetry run canbridge set channel 6            # Wi-Fi channel 1..13
+poetry run canbridge set group-b 2            # dual node: bus B group
+poetry run canbridge set bitrate-b 250        # dual node: bus B bitrate
+poetry run canbridge set gateway off          # dual node: A<->B gateway
 poetry run canbridge mac                    # print the device MAC address
-poetry run canbridge dump -o bus.pcapng      # pcapng (SocketCAN frames), quiet by default
+poetry run canbridge dump -o bus.pcapng      # pcapng, quiet; --bus a|b|both
 poetry run canbridge dump --format pcap     # classic pcap instead
 poetry run canbridge dump --display         # print frames as candump-style lines
-poetry run canbridge inject 123#DEADBEEF    # transmit a frame on the local CAN bus
+poetry run canbridge inject 123#DEADBEEF    # transmit on bus A (--bus b|both for dual)
 poetry run canbridge inject 123#DEADBEEF --scope all  # ...and to every bridge node
 poetry run canbridge inject -f bus.pcap     # replay a pcap file onto the bus
 poetry run canbridge shell                 # IPython with scapy + pcap helpers preloaded
@@ -171,8 +187,11 @@ The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/se
 │   ├── CMakeLists.txt      # registers the "main" component
 │   ├── main.c              # app entry: init modules, start tasks
 │   ├── config.c/.h         # NVS-backed settings
-│   ├── can.c/.h            # TWAI driver, bitrate auto-detect, error recovery
-│   ├── link.c/.h           # ESP-NOW broadcast transport, group filter
+│   ├── can.c/.h            # TWAI backends (legacy _v2 S3/C6, node API C5)
+│   ├── can_frame.h         # driver-independent classic CAN frame
+│   ├── route.c/.h          # pure routing/dedupe logic (host-tested)
+│   ├── Kconfig.projbuild   # bus count, pins, defaults
+│   ├── link.c/.h           # ESP-NOW broadcast transport, link protocol v2
 │   ├── bridge.c/.h         # routing, batching, dedupe, counters
 │   └── serial.c/.h         # framed binary protocol over UART0
 ├── cli
@@ -198,7 +217,9 @@ The device protocol (framed binary over UART, 115200 8N1) is defined in [`src/se
 ## Build / flash / monitor
 
 ```sh
-pio run                    # compile
+pio run                    # compile (default env: esp32s3-devkit)
+pio run -e esp32c6-generic # dual-bus C6
+pio run -e esp32c5-generic # dual-bus C5
 pio run -t upload          # flash over the CH343 port
 pio run -t monitor         # raw serial @ 115200 (binary protocol - prefer the CLI)
 pio run -t upload -t monitor

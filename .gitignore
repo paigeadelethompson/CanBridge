@@ -3,6 +3,8 @@
 
 # Generated ESP-IDF configuration (source of truth: sdkconfig.defaults)
 sdkconfig.esp32s3-devkit
+sdkconfig.esp32c6-generic
+sdkconfig.esp32c5-generic
 
 # Compilation database
 compile_commands.json

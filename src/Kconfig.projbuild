@@ -1,0 +1,72 @@
+menu "CanBridge"
+
+config CANBRIDGE_BUS_COUNT
+    int "CAN buses (TWAI controllers used)"
+    range 1 2
+    default 2 if IDF_TARGET_ESP32C5 || IDF_TARGET_ESP32C6
+    default 1
+    help
+        1 on ESP32-S3 (one TWAI controller), 2 on ESP32-C5/C6.
+        Must not exceed the controllers on the chip; can.c static-asserts
+        this against SOC_TWAI_CONTROLLER_NUM.
+
+config CANBRIDGE_BUS_A_TX_GPIO
+    int "Bus A CAN TX GPIO"
+    default 4
+
+config CANBRIDGE_BUS_A_RX_GPIO
+    int "Bus A CAN RX GPIO"
+    default 5
+
+config CANBRIDGE_BUS_B_TX_GPIO
+    int "Bus B CAN TX GPIO"
+    depends on CANBRIDGE_BUS_COUNT = 2
+    default 6
+
+config CANBRIDGE_BUS_B_RX_GPIO
+    int "Bus B CAN RX GPIO"
+    depends on CANBRIDGE_BUS_COUNT = 2
+    default 7
+
+config CANBRIDGE_BUS_A_GROUP
+    int "Bus A default ESP-NOW group (0 = radio off for this bus)"
+    range 0 255
+    default 1
+
+config CANBRIDGE_BUS_B_GROUP
+    int "Bus B default ESP-NOW group (0 = radio off for this bus)"
+    range 0 255
+    default 1
+
+config CANBRIDGE_BUS_A_BITRATE
+    int "Bus A default bitrate (bit/s, 0 = auto-detect)"
+    default 500000
+
+config CANBRIDGE_BUS_B_BITRATE
+    int "Bus B default bitrate (bit/s, 0 = auto-detect)"
+    default 500000
+
+config CANBRIDGE_GATEWAY_DEFAULT
+    bool "Gateway bus A <-> bus B by default"
+    default y
+
+config CANBRIDGE_BUS_B_ENABLED_DEFAULT
+    bool "Bus B enabled by default"
+    default y
+
+config CANBRIDGE_LED_GPIO
+    int "WS2812B LED GPIO (-1 = no LED)"
+    default 38 if IDF_TARGET_ESP32S3
+    default -1
+
+config CANBRIDGE_QUEUE_LEN
+    int "Per-egress frame queue length"
+    range 16 512
+    default 128
+
+config CANBRIDGE_SUPPRESS_WINDOW_MS
+    int "Egress-suppression window (ms)"
+    range 1 100
+    default 5
+
+endmenu

@@ -93,3 +93,14 @@ works on unicast peers, which this stateless design deliberately avoids. The
 
 References: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html>,
 <https://www.espressif.com/sites/default/files/documentation/esp-now_user_guide_en.pdf>
+
+## CanBridge link protocol v2
+
+Header: `CBRG | version=2 | type | group | count | seq u16 | origin MAC |
+src_bus | flags`, then `count` 14-byte classic CAN entries (id, flags, dlc,
+data[8]), batched up to 16. `src_bus` is the origin node's bus (0/1) and is
+identity only - routing is by `group` alone, and a receiving dual node
+delivers to its local buses in that group, never across the gateway into
+the other group. v2 is a flag day: v1 nodes ignore v2 packets and vice
+versa, so reflash every node. ESP-NOW stays on 2.4 GHz channels 1..13 on
+all targets including the dual-band C5, so mixed S3/C6/C5 groups work.

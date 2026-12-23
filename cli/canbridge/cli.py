@@ -111,6 +111,25 @@ def cmd_set(args: argparse.Namespace) -> int:
                 print(f"CAN bitrate set to {bitrate // 1000} kbit/s")
             else:
                 print("CAN bitrate set to auto")
+        elif args.key in ("group-a", "group-b"):
+            group = int(args.value, 0)
+            if not 0 <= group <= 255:
+                raise SystemExit("group must be 0..255")
+            dev.set_group_bus(0 if args.key == "group-a" else 1, group)
+        elif args.key in ("bitrate-a", "bitrate-b"):
+            bitrate = 0 if args.value == "auto" else int(args.value, 0) * 1000
+            if bitrate < 0:
+                raise SystemExit("bitrate must be a positive number of kbit/s, or 'auto'")
+            dev.set_bitrate_bus(0 if args.key == "bitrate-a" else 1, bitrate)
+        elif args.key == "gateway":
+            if args.value not in ("on", "off", "1", "0"):
+                raise SystemExit("gateway must be on or off")
+            dev.set_gateway(args.value in ("on", "1"))
+        elif args.key in ("bus-a", "bus-b"):
+            if args.value not in ("on", "off", "1", "0"):
+                raise SystemExit("bus enable must be on or off")
+            dev.set_bus_enabled(0 if args.key == "bus-a" else 1,
+                                args.value in ("on", "1"))
         elif args.key == "channel":
             channel = int(args.value, 0)
             if not 1 <= channel <= 13:
@@ -131,8 +150,9 @@ def cmd_dump(args: argparse.Namespace) -> int:
         writer = PcapngWriter(path) if fmt == "pcapng" else PcapWriter(path)
 
     saved = 0
+    bus_mask = {"a": 0x1, "b": 0x2, "both": 0x3}[args.bus]
     with open_device(args) as dev:
-        dev.set_dump(True)
+        dev.set_dump(True, bus_mask | (0x4 if args.all else 0))
         if path:
             print(f"dumping to {path} (Ctrl-C to stop)", file=sys.stderr)
         try:
@@ -145,6 +165,7 @@ def cmd_dump(args: argparse.Namespace) -> int:
                             extended=frame.extended,
                             rtr=frame.rtr,
                             origin=frame.origin,
+                            bus=frame.bus,
                         )
                         saved += 1
                     if args.display:
@@ -179,12 +200,13 @@ def cmd_inject(args: argparse.Namespace) -> int:
     if not frames:
         raise SystemExit("nothing to inject: give frames or --file")
 
-    scope = (
-        protocol.INJECT_SCOPE_ALL if args.scope == "all" else protocol.INJECT_SCOPE_LOCAL
-    )
+    dest = {"a": protocol.DEST_BUS_A, "b": protocol.DEST_BUS_B,
+            "both": protocol.DEST_BUS_A | protocol.DEST_BUS_B}[args.bus]
+    if args.scope == "all":
+        dest |= protocol.DEST_RADIO
     with open_device(args) as dev:
         for index, frame in enumerate(frames, 1):
-            dev.inject(frame, scope=scope)
+            dev.inject_dest(frame, dest)
             if not args.quiet:
                 print(f"sent {frame}")
             elif index % 100 == 0:
@@ -253,7 +275,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
     with open_device(args) as dev:
         text = dev.info().format()
     for line in text.splitlines():
-        if line.startswith(("stats=", "can_state=")):
+        if line.startswith(("stats=", "can_state=", "buses=", "busA", "busB")):
             print(line)
     return 0
 
@@ -268,7 +290,7 @@ def cmd_reboot(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="canbridge",
-        description="Host CLI for the ESP32-S3 CAN bridge firmware",
+        description="Host CLI for the CanBridge CAN bridge/gateway firmware",
     )
     parser.add_argument("-p", "--port", help="serial port (default: $CANBRIDGE_PORT or autodetect)")
     parser.add_argument("--baud", type=int, default=115200, help="serial baud rate (default 115200)")
@@ -282,7 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mac", help="print the device MAC address").set_defaults(func=cmd_mac)
 
     p_set = sub.add_parser("set", help="change a setting")
-    p_set.add_argument("key", choices=["group", "bitrate", "channel"])
+    p_set.add_argument("key", choices=["group", "bitrate", "channel", "group-a", "group-b",
+                                       "bitrate-a", "bitrate-b", "gateway",
+                                       "bus-a", "bus-b"])
     p_set.add_argument("value", help="group 0..255, bitrate kbit/s or 'auto', channel 1..13")
     p_set.set_defaults(func=cmd_set)
 
@@ -299,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     p_dump.add_argument("--display", action="store_true", help="print frames as they arrive")
     p_dump.add_argument("--all", action="store_true", help="also record frames bridged from other buses")
     p_dump.add_argument("--no-pcap", action="store_true", help="do not write a capture file")
+    p_dump.add_argument("--bus", choices=["a", "b", "both"], default="both",
+                        help="which local bus to dump (default both)")
     p_dump.set_defaults(func=cmd_dump)
 
     p_inject = sub.add_parser("inject", help="send CAN frames on the local bus (candump syntax)")
@@ -307,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_inject.add_argument("-f", "--file", help="inject frames read from a pcap file")
     p_inject.add_argument("-q", "--quiet", action="store_true", help="only print a summary")
+    p_inject.add_argument("--bus", choices=["a", "b", "both"], default="a",
+                          help="destination bus (default a)")
     p_inject.add_argument(
         "--scope",
         choices=["local", "all"],

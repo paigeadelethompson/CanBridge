@@ -32,7 +32,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(config_init());
     ESP_ERROR_CHECK(bridge_init());
-    ESP_ERROR_CHECK(can_init(g_config.bitrate));
+    ESP_ERROR_CHECK(can_init_all());
     ESP_ERROR_CHECK(link_init());
 
     can_set_rx_callback(bridge_local_can_rx, NULL);
@@ -41,8 +41,11 @@ void app_main(void)
     can_start();
     serial_start();
 
-    ESP_LOGI(TAG, "ready: bitrate=%" PRIu32 " channel=%u group=%u", can_get_bitrate(),
-             link_get_channel(), link_get_group());
+    ESP_LOGI(TAG,
+             "ready: buses=%d gateway=%d channel=%u busA bitrate=%" PRIu32 " group=%u "
+             "busB bitrate=%" PRIu32 " group=%u",
+             CAN_BUS_COUNT, g_config.gateway, link_get_channel(), can_get_bitrate_bus(0),
+             g_config.bus[0].group, can_get_bitrate_bus(1), g_config.bus[1].group);
 
     leds_boot_animation();
     leds_start();

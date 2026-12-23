@@ -90,31 +90,31 @@ static void send_err_text(const char *text)
     send_frame(SERIAL_EVT_ERR, text, strlen(text));
 }
 
-static void encode_can(const twai_message_t *msg, uint8_t out[14])
+static void encode_can(const can_frame_t *frame, uint8_t out[14])
 {
-    out[0] = msg->identifier & 0xFF;
-    out[1] = (msg->identifier >> 8) & 0xFF;
-    out[2] = (msg->identifier >> 16) & 0xFF;
-    out[3] = (msg->identifier >> 24) & 0xFF;
-    out[4] = (msg->extd ? 0x01 : 0) | (msg->rtr ? 0x02 : 0);
-    out[5] = msg->data_length_code > 8 ? 8 : msg->data_length_code;
-    memcpy(&out[6], msg->data, 8);
+    out[0] = frame->id & 0xFF;
+    out[1] = (frame->id >> 8) & 0xFF;
+    out[2] = (frame->id >> 16) & 0xFF;
+    out[3] = (frame->id >> 24) & 0xFF;
+    out[4] = (frame->extd ? 0x01 : 0) | (frame->rtr ? 0x02 : 0);
+    out[5] = frame->dlc > 8 ? 8 : frame->dlc;
+    memcpy(&out[6], frame->data, 8);
 }
 
-static void decode_can(const uint8_t in[14], twai_message_t *msg)
+static void decode_can(const uint8_t in[14], can_frame_t *frame)
 {
-    memset(msg, 0, sizeof(*msg));
-    msg->identifier = (uint32_t)in[0] | ((uint32_t)in[1] << 8) | ((uint32_t)in[2] << 16) |
-                      ((uint32_t)in[3] << 24);
-    msg->extd = in[4] & 0x01;
-    msg->rtr = in[4] & 0x02;
-    msg->data_length_code = in[5] > 8 ? 8 : in[5];
-    memcpy(msg->data, &in[6], msg->data_length_code);
+    memset(frame, 0, sizeof(*frame));
+    frame->id = (uint32_t)in[0] | ((uint32_t)in[1] << 8) | ((uint32_t)in[2] << 16) |
+                ((uint32_t)in[3] << 24);
+    frame->extd = in[4] & 0x01;
+    frame->rtr = in[4] & 0x02;
+    frame->dlc = in[5] > 8 ? 8 : in[5];
+    memcpy(frame->data, &in[6], frame->dlc);
 }
 
-void serial_event_can(uint8_t dir, const uint8_t origin[6], const twai_message_t *msg)
+void serial_event_can(uint8_t dir, uint8_t bus, const uint8_t origin[6], const can_frame_t *frame)
 {
-    uint8_t payload[11 + 14];
+    uint8_t payload[11 + 14 + 1];
     payload[0] = dir;
     uint32_t ms = now_ms();
     payload[1] = ms & 0xFF;
@@ -126,7 +126,8 @@ void serial_event_can(uint8_t dir, const uint8_t origin[6], const twai_message_t
     } else {
         memset(&payload[5], 0, 6);
     }
-    encode_can(msg, &payload[11]);
+    encode_can(frame, &payload[11]);
+    payload[25] = bus;
     send_frame(SERIAL_EVT_CAN, payload, sizeof(payload));
 }
 
@@ -161,8 +162,8 @@ static void send_info(void)
     size_t n = 0;
 
     buf[n++] = SERIAL_INFO_CONFIG;
-    buf[n++] = link_get_group();
-    n += put_u32(&buf[n], can_get_bitrate());
+    buf[n++] = g_config.bus[0].group;
+    n += put_u32(&buf[n], can_get_bitrate_bus(0));
     buf[n++] = link_get_channel();
     memcpy(&buf[n], mac, 6);
     n += 6;
@@ -170,8 +171,8 @@ static void send_info(void)
 
     bridge_stats_t st;
     bridge_get_stats(&st);
-    twai_status_info_t can;
-    can_get_status(&can);
+    can_bus_status_t can;
+    can_get_status_bus(0, &can);
 
     n = 0;
     buf[n++] = SERIAL_INFO_STATS;
@@ -182,11 +183,35 @@ static void send_info(void)
     for (size_t i = 0; i < sizeof(counters) / sizeof(counters[0]); i++) {
         n += put_u32(&buf[n], counters[i]);
     }
-    buf[n++] = (uint8_t)can.state;
+    buf[n++] = can.state;
     n += put_u32(&buf[n], can.tx_error_counter);
     n += put_u32(&buf[n], can.rx_error_counter);
     n += put_u32(&buf[n], can.bus_error_count);
     send_frame(SERIAL_EVT_INFO, buf, n);
+
+    uint8_t bbuf[160];
+    n = 0;
+    bbuf[n++] = SERIAL_INFO_BUSES;
+    bbuf[n++] = CAN_BUS_COUNT;
+    bbuf[n++] = g_config.gateway ? 1 : 0;
+    for (int bus = 0; bus < CAN_BUS_COUNT; bus++) {
+        can_bus_status_t bs;
+        can_get_status_bus((uint8_t)bus, &bs);
+        bbuf[n++] = g_config.bus[bus].group;
+        n += put_u32(&bbuf[n], can_get_bitrate_bus((uint8_t)bus));
+        bbuf[n++] = g_config.bus[bus].enabled ? 1 : 0;
+        bbuf[n++] = bs.state;
+        n += put_u32(&bbuf[n], bs.tx_error_counter);
+        n += put_u32(&bbuf[n], bs.rx_error_counter);
+        n += put_u32(&bbuf[n], bs.bus_error_count);
+        n += put_u32(&bbuf[n], st.bus_rx[bus]);
+        n += put_u32(&bbuf[n], st.bus_tx[bus]);
+        n += put_u32(&bbuf[n], st.bus_drop[bus]);
+        n += put_u32(&bbuf[n], st.gateway_fwd[bus]);
+        n += put_u32(&bbuf[n], st.radio_fwd[bus]);
+    }
+    n += put_u32(&bbuf[n], st.suppressed);
+    send_frame(SERIAL_EVT_INFO, bbuf, n);
 }
 
 static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
@@ -197,8 +222,8 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
             send_ack(type, 1);
             return;
         }
-        g_config.group = payload[0];
-        link_set_group(payload[0]);
+        g_config.bus[0].group = payload[0];
+        bridge_reload_config();
         config_save();
         send_ack(type, 0);
         break;
@@ -210,9 +235,10 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
         }
         uint32_t bitrate = (uint32_t)payload[0] | ((uint32_t)payload[1] << 8) |
                            ((uint32_t)payload[2] << 16) | ((uint32_t)payload[3] << 24);
-        esp_err_t err = can_restart(bitrate);
+        bridge_flush_bus(0);
+        esp_err_t err = can_restart_bus(0, bitrate);
         if (err == ESP_OK) {
-            g_config.bitrate = bitrate;
+            g_config.bus[0].bitrate = bitrate;
             config_save();
         } else {
             send_err_text(esp_err_to_name(err));
@@ -243,7 +269,7 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
             send_ack(type, 1);
             return;
         }
-        bridge_set_dump(payload[0] != 0);
+        bridge_set_dump(payload[0] != 0, len >= 2 ? payload[1] : 0x7);
         send_ack(type, 0);
         break;
     case SERIAL_CMD_INJECT: {
@@ -251,12 +277,13 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
             send_ack(type, 1);
             return;
         }
-        twai_message_t msg;
-        decode_can(payload, &msg);
-        bool ok = can_transmit(&msg, 10);
+        can_frame_t frame;
+        decode_can(payload, &frame);
+        uint32_t dest = CAN_DEST_BUS_A;
         if (len >= 15 && payload[14] == SERIAL_INJECT_SCOPE_ALL) {
-            bridge_forward_to_radio(&msg);
+            dest |= CAN_DEST_RADIO;
         }
+        bool ok = bridge_inject(&frame, dest);
         send_ack(type, ok ? 0 : 1);
         break;
     }
@@ -269,6 +296,68 @@ static void handle_command(uint8_t type, const uint8_t *payload, uint16_t len)
         vTaskDelay(pdMS_TO_TICKS(50));
         esp_restart();
         break;
+    case SERIAL_CMD_SET_GROUP2: {
+        if (len < 2 || payload[0] >= CAN_BUS_COUNT) {
+            send_ack(type, 1);
+            return;
+        }
+        g_config.bus[payload[0]].group = payload[1];
+        bridge_reload_config();
+        config_save();
+        send_ack(type, 0);
+        break;
+    }
+    case SERIAL_CMD_SET_BITRATE2: {
+        if (len < 5 || payload[0] >= CAN_BUS_COUNT) {
+            send_ack(type, 1);
+            return;
+        }
+        uint32_t bitrate = (uint32_t)payload[1] | ((uint32_t)payload[2] << 8) |
+                           ((uint32_t)payload[3] << 16) | ((uint32_t)payload[4] << 24);
+        bridge_flush_bus(payload[0]);
+        esp_err_t err = can_restart_bus(payload[0], bitrate);
+        if (err == ESP_OK) {
+            g_config.bus[payload[0]].bitrate = bitrate;
+            config_save();
+        } else {
+            send_err_text(esp_err_to_name(err));
+        }
+        send_ack(type, err == ESP_OK ? 0 : 1);
+        break;
+    }
+    case SERIAL_CMD_SET_GATEWAY: {
+        if (len < 1) {
+            send_ack(type, 1);
+            return;
+        }
+        g_config.gateway = payload[0] != 0;
+        bridge_reload_config();
+        config_save();
+        send_ack(type, 0);
+        break;
+    }
+    case SERIAL_CMD_INJECT2: {
+        if (len < 15) {
+            send_ack(type, 1);
+            return;
+        }
+        can_frame_t frame;
+        decode_can(payload, &frame);
+        bool ok = bridge_inject(&frame, payload[14] & 0x7);
+        send_ack(type, ok ? 0 : 1);
+        break;
+    }
+    case SERIAL_CMD_SET_BUS_EN: {
+        if (len < 2 || payload[0] >= CAN_BUS_COUNT) {
+            send_ack(type, 1);
+            return;
+        }
+        g_config.bus[payload[0]].enabled = payload[1] != 0;
+        bridge_reload_config();
+        config_save();
+        send_ack(type, 0);
+        break;
+    }
     default:
         send_ack(type, 1);
         break;
@@ -373,6 +462,6 @@ esp_err_t serial_init(void)
 
 void serial_start(void)
 {
-    xTaskCreatePinnedToCore(serial_task, "serial_rx", 4096, NULL, 8, NULL, 0);
-    xTaskCreatePinnedToCore(serial_tx_task, "serial_tx", 4096, NULL, 7, NULL, 0);
+    xTaskCreate(serial_task, "serial_rx", 4096, NULL, 8, NULL);
+    xTaskCreate(serial_tx_task, "serial_tx", 4096, NULL, 7, NULL);
 }

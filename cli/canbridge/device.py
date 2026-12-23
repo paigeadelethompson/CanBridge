@@ -130,8 +130,28 @@ class Device:
     def set_channel(self, channel: int) -> None:
         self.command(protocol.CMD_SET_CHANNEL, bytes([channel]))
 
-    def set_dump(self, on: bool) -> None:
-        self.command(protocol.CMD_DUMP, bytes([1 if on else 0]))
+    def set_dump(self, on: bool, mask: int = 0x7) -> None:
+        self.command(protocol.CMD_DUMP, bytes([1 if on else 0, mask & 0x7]))
+
+    def set_group_bus(self, bus: int, group: int) -> None:
+        self.command(protocol.CMD_SET_GROUP2, bytes([bus, group]))
+
+    def set_bitrate_bus(self, bus: int, bitrate: int) -> None:
+        self.command(
+            protocol.CMD_SET_BITRATE2, bytes([bus]) + bitrate.to_bytes(4, "little")
+        )
+
+    def set_gateway(self, on: bool) -> None:
+        self.command(protocol.CMD_SET_GATEWAY, bytes([1 if on else 0]))
+
+    def set_bus_enabled(self, bus: int, enabled: bool) -> None:
+        self.command(protocol.CMD_SET_BUS_EN, bytes([bus, 1 if enabled else 0]))
+
+    def inject_dest(self, frame: protocol.CanFrame, dest_mask: int) -> None:
+        payload = protocol.encode_can(
+            frame.can_id, frame.data, extended=frame.extended, rtr=frame.rtr
+        ) + bytes([dest_mask & 0x7])
+        self.command(protocol.CMD_INJECT2, payload)
 
     def inject(self, frame: protocol.CanFrame, scope: int = protocol.INJECT_SCOPE_LOCAL) -> None:
         payload = protocol.encode_can(

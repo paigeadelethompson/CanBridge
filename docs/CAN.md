@@ -152,3 +152,14 @@ interface per node (named by MAC) plus a per-packet comment `src=<mac>` (or
 References: <https://en.wikipedia.org/wiki/CAN_bus>,
 <https://www.can-cia.org/>, <https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/twai.html>,
 <https://wiki.linuxfoundation.org/networking/socketcan>
+
+## Two controllers: gateway behaviour
+
+ESP32-C6 has two classic TWAI controllers; ESP32-C5 has two CAN-FD-capable
+TWAI controllers (run here in classic mode). A dual node gateways frames
+between its two buses and bridges each bus to its own ESP-NOW group. Each
+bus keeps its own bitrate (auto-detect per bus), bus-off recovery, and
+egress queue. A faster bus feeding a slower bus saturates the slow side:
+egress queues drop the oldest frame and count it (`bus_drop` in
+`canbridge info`) rather than queueing stale traffic. FIFO transmit order
+is kept; CAN arbitration priority is not re-imposed in software.

@@ -1,11 +1,7 @@
-# Project defaults for the ESP32-S3-DEV-KIT-NXRX.
-# These are applied by ESP-IDF when sdkconfig is first generated.
-
-# ---- PSRAM: 8 MB octal PSRAM (confirmed by the board's boot log) ----
-CONFIG_SPIRAM=y
-CONFIG_SPIRAM_MODE_OCT=y
-CONFIG_SPIRAM_SPEED_80M=y
-CONFIG_SPIRAM_USE_MALLOC=y
+# Common ESP-IDF defaults for every target. Target-specific settings live in
+# sdkconfig.defaults.esp32s3 / .esp32c6 / .esp32c5 (ESP-IDF appends the
+# target file automatically). Applied when sdkconfig.<env> is first
+# generated; delete that file after editing defaults and rebuild.
 
 # ---- Console / logging ----
 # No IDF console: UART0 is owned by the serial protocol (serial.c), which also
@@ -13,9 +9,6 @@ CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
-
-# ---- Flash: 8 MB (verified with esptool flash_id) ----
-CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 
 # ---- Main task ----
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

@@ -29,6 +29,8 @@ typedef struct __attribute__((packed)) {
     uint8_t count;
     uint16_t seq;
     uint8_t origin[6];
+    uint8_t src_bus; // origin node's bus (0/1), identity only
+    uint8_t flags;   // LINK_FLAG_*
 } link_hdr_t;
 
 typedef struct __attribute__((packed)) {
@@ -41,7 +43,6 @@ typedef struct __attribute__((packed)) {
 static const uint8_t s_bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 static uint8_t s_own_mac[6];
-static uint8_t s_group;
 static uint8_t s_channel;
 static uint16_t s_seq;
 static link_rx_cb_t s_rx_cb;
@@ -53,7 +54,7 @@ static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int le
     }
     const link_hdr_t *hdr = (const link_hdr_t *)data;
     if (hdr->magic[0] != 'C' || hdr->magic[1] != 'B' || hdr->magic[2] != 'R' ||
-        hdr->magic[3] != 'G' || hdr->version != LINK_PROTO_VERSION || hdr->group != s_group) {
+        hdr->magic[3] != 'G' || hdr->version != LINK_PROTO_VERSION) {
         return;
     }
     if (memcmp(hdr->origin, s_own_mac, 6) == 0) {
@@ -66,25 +67,25 @@ static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int le
         return;
     }
 
-    twai_message_t msgs[LINK_MAX_BATCH];
+    can_frame_t frames[LINK_MAX_BATCH];
     const link_entry_t *entry = (const link_entry_t *)(data + sizeof(link_hdr_t));
     for (int i = 0; i < hdr->count; i++) {
-        memset(&msgs[i], 0, sizeof(msgs[i]));
-        msgs[i].identifier = entry[i].id;
-        msgs[i].extd = entry[i].flags & 0x01;
-        msgs[i].rtr = entry[i].flags & 0x02;
-        msgs[i].data_length_code = entry[i].dlc > 8 ? 8 : entry[i].dlc;
-        memcpy(msgs[i].data, entry[i].data, msgs[i].data_length_code);
+        memset(&frames[i], 0, sizeof(frames[i]));
+        frames[i].id = entry[i].id;
+        frames[i].extd = entry[i].flags & 0x01;
+        frames[i].rtr = entry[i].flags & 0x02;
+        frames[i].dlc = entry[i].dlc > 8 ? 8 : entry[i].dlc;
+        memcpy(frames[i].data, entry[i].data, frames[i].dlc);
     }
 
     if (s_rx_cb) {
-        s_rx_cb(hdr->origin, hdr->seq, msgs, hdr->count);
+        s_rx_cb(hdr->origin, hdr->seq, hdr->group, hdr->src_bus, frames, hdr->count);
     }
 }
 
-esp_err_t link_send_frames(const twai_message_t *msgs, uint8_t count)
+esp_err_t link_send_frames(const can_frame_t *frames, uint8_t count, uint8_t group, uint8_t src_bus)
 {
-    if (count == 0 || count > LINK_MAX_BATCH) {
+    if (count == 0 || count > LINK_MAX_BATCH || group == 0) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -95,17 +96,19 @@ esp_err_t link_send_frames(const twai_message_t *msgs, uint8_t count)
     memcpy(hdr->magic, "CBRG", 4);
     hdr->version = LINK_PROTO_VERSION;
     hdr->type = LINK_TYPE_FRAMES;
-    hdr->group = s_group;
+    hdr->group = group;
+    hdr->src_bus = src_bus;
+    hdr->flags = 0;
     hdr->count = count;
     hdr->seq = ++s_seq;
     memcpy(hdr->origin, s_own_mac, 6);
 
     link_entry_t *entry = (link_entry_t *)(buf + sizeof(link_hdr_t));
     for (int i = 0; i < count; i++) {
-        entry[i].id = msgs[i].identifier;
-        entry[i].flags = (msgs[i].extd ? 0x01 : 0) | (msgs[i].rtr ? 0x02 : 0);
-        entry[i].dlc = msgs[i].data_length_code;
-        memcpy(entry[i].data, msgs[i].data, 8);
+        entry[i].id = frames[i].id;
+        entry[i].flags = (frames[i].extd ? 0x01 : 0) | (frames[i].rtr ? 0x02 : 0);
+        entry[i].dlc = frames[i].dlc;
+        memcpy(entry[i].data, frames[i].data, 8);
     }
 
     size_t len = sizeof(link_hdr_t) + count * sizeof(link_entry_t);
@@ -114,7 +117,6 @@ esp_err_t link_send_frames(const twai_message_t *msgs, uint8_t count)
 
 esp_err_t link_init(void)
 {
-    s_group = g_config.group;
     s_channel = g_config.channel ? g_config.channel : 1;
     esp_read_mac(s_own_mac, ESP_MAC_WIFI_STA);
 
@@ -185,15 +187,4 @@ uint8_t link_get_channel(void)
         return s_channel;
     }
     return ch;
-}
-
-esp_err_t link_set_group(uint8_t group)
-{
-    s_group = group;
-    return ESP_OK;
-}
-
-uint8_t link_get_group(void)
-{
-    return s_group;
 }

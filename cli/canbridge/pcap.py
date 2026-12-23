@@ -42,6 +42,7 @@ class CanRecord:
     timestamp: float
     origin: bytes = b""  # MAC of the bridging node, empty for local frames
     origin_name: str = ""
+    bus: int = 0  # 0 = bus A, 1 = bus B, 0xFF = radio/unknown
 
 
 def _pad4(value: bytes) -> bytes:
@@ -74,6 +75,7 @@ class PcapWriter:
         timestamp: float | None = None,
         origin: bytes = b"",
         origin_name: str = "",
+        bus: int = 0,
     ) -> None:
         # origin/origin_name are accepted for API parity with PcapngWriter but
         # classic pcap has nowhere to store them.
@@ -113,23 +115,25 @@ class PcapngWriter:
 
     def __init__(self, path: str) -> None:
         self._file = open(path, "wb")
-        self._interfaces: dict[bytes, int] = {}
+        self._interfaces: dict[tuple, int] = {}
         body = struct.pack("<IHHq", PCAPNG_BOM, 1, 0, -1) + _option(OPT_ENDOFOPT, b"")
         self._file.write(_block(PCAPNG_SHB, body))
 
-    def _interface(self, origin: bytes, origin_name: str) -> int:
-        if origin in self._interfaces:
-            return self._interfaces[origin]
+    def _interface(self, origin: bytes, origin_name: str, bus: int = 0) -> int:
+        key = (bytes(origin), bus)
+        if key in self._interfaces:
+            return self._interfaces[key]
         index = len(self._interfaces)
-        self._interfaces[origin] = index
+        self._interfaces[key] = index
+        suffix = "-b" if bus == 1 else "-a" if bus == 0 else ""
 
         if origin:
             mac = ":".join(f"{b:02x}" for b in origin)
-            name = origin_name or mac
+            name = (origin_name or mac) + suffix
             description = mac
         else:
-            name = "local"
-            description = "local CAN bus"
+            name = "local" + suffix
+            description = "local CAN bus " + ("B" if bus == 1 else "A")
 
         options = (
             _option(OPT_IF_NAME, name.encode())
@@ -149,9 +153,10 @@ class PcapngWriter:
         timestamp: float | None = None,
         origin: bytes = b"",
         origin_name: str = "",
+        bus: int = 0,
     ) -> None:
         ts = time.time() if timestamp is None else timestamp
-        iface = self._interface(bytes(origin), origin_name)
+        iface = self._interface(bytes(origin), origin_name, bus)
 
         raw_id = can_id & (0x1FFFFFFF if extended else 0x7FF)
         if extended:
@@ -163,7 +168,10 @@ class PcapngWriter:
         payload = CAN_FRAME.pack(raw_id, dlc, 0, 0, dlc, bytes(data[:8]).ljust(8, b"\x00"))
         ticks = int(ts * 1_000_000)
         origin_text = ":".join(f"{b:02x}" for b in origin) if origin else "local"
-        options = _option(OPT_COMMENT, f"src={origin_text}".encode()) + _option(
+        bus_text = "b" if bus == 1 else "a" if bus == 0 else "radio"
+        options = _option(
+            OPT_COMMENT, f"src={origin_text}/{bus_text}".encode()
+        ) + _option(
             OPT_ENDOFOPT, b""
         )
         body = (
@@ -336,7 +344,13 @@ class PcapReader:
                 timestamp = ((ts_high << 32) | ts_low) * tsresol
                 decoded = self._decode_can(body[20 : 20 + caplen], timestamp)
                 if decoded:
-                    decoded.origin_name = "" if name == "local" else name
+                    decoded.origin_name = (
+                        "" if name.startswith("local") else name
+                    )
+                    if name.endswith("-b"):
+                        decoded.bus = 1
+                    elif name.endswith("-a"):
+                        decoded.bus = 0
                     if desc.count(":") == 5:
                         try:
                             decoded.origin = bytes(int(byte, 16) for byte in desc.split(":"))
@@ -349,6 +363,9 @@ class PcapReader:
                     comment = options.get(OPT_COMMENT, b"").decode("utf-8", "replace")
                     if comment.startswith("src="):
                         value = comment[4:]
+                        if "/" in value:
+                            value, bus_text = value.rsplit("/", 1)
+                            decoded.bus = {"a": 0, "b": 1}.get(bus_text, 0xFF)
                         if value == "local":
                             decoded.origin = b""
                             decoded.origin_name = ""

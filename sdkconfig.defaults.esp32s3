@@ -1,0 +1,7 @@
+# ESP32-S3-DEV-KIT-NXRX (Waveshare): 8 MB octal PSRAM, 8 MB flash,
+# both confirmed on the device (boot log / esptool flash_id).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

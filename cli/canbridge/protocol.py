@@ -27,6 +27,16 @@ CMD_DUMP = 0x06
 CMD_INJECT = 0x07
 CMD_STATS_RESET = 0x08
 CMD_REBOOT = 0x09
+CMD_SET_GROUP2 = 0x0A    # u8 bus, u8 group
+CMD_SET_BITRATE2 = 0x0B  # u8 bus, u32 LE bitrate
+CMD_SET_GATEWAY = 0x0C   # u8 on/off
+CMD_INJECT2 = 0x0D       # CAN frame, u8 dest mask
+CMD_SET_BUS_EN = 0x0E    # u8 bus, u8 enabled
+
+DEST_BUS_A = 0x1
+DEST_BUS_B = 0x2
+DEST_RADIO = 0x4
+BUS_RADIO = 0xFF
 
 # Device -> host
 EVT_INFO = 0x81
@@ -46,6 +56,7 @@ FLAG_RTR = 0x02
 
 INFO_CONFIG = 1
 INFO_STATS = 3
+INFO_BUSES = 4
 
 STATS_FIELDS = (
     "local_rx",
@@ -97,19 +108,23 @@ class CanFrame:
     direction: int = CAN_DIR_LOCAL
     uptime_ms: int = 0
     origin: bytes = b""  # MAC of the bridging node, empty for local frames
+    bus: int = 0  # 0 = bus A, 1 = bus B, 0xFF = radio
 
     def __str__(self) -> str:
         ident = f"{self.can_id:08X}" if self.extended else f"{self.can_id:03X}"
         payload = "R" if self.rtr else self.data.hex().upper()
         if self.direction == CAN_DIR_LOCAL:
-            return f"can {ident}#{payload}"
+            label = "canB" if self.bus == 1 else "can"
+            return f"{label} {ident}#{payload}"
         source = ":".join(f"{b:02x}" for b in self.origin) if self.origin else "?"
         return f"brg {source} {ident}#{payload}"
 
 
 def decode_can(payload: bytes) -> CanFrame:
-    # current layout: dir(1) uptime(4) origin(6) frame(14); older firmware
-    # sent dir(1) uptime(4) frame(14)
+    # current layout: dir(1) uptime(4) origin(6) frame(14) bus(1);
+    # older firmware sent dir(1) uptime(4) origin(6) frame(14), and the
+    # oldest dir(1) uptime(4) frame(14)
+    bus = payload[25] if len(payload) >= 26 else None
     if len(payload) >= 25:
         origin = bytes(payload[5:11])
         offset = 11
@@ -119,6 +134,8 @@ def decode_can(payload: bytes) -> CanFrame:
     else:
         raise ValueError("short CAN event")
     direction = payload[0]
+    if bus is None:
+        bus = BUS_RADIO if direction == CAN_DIR_RADIO else 0
     uptime = struct.unpack_from("<I", payload, 1)[0]
     can_id, flags, dlc, data = struct.unpack_from(CAN_FRAME_STRUCT, payload, offset)
     return CanFrame(
@@ -129,6 +146,7 @@ def decode_can(payload: bytes) -> CanFrame:
         direction=direction,
         uptime_ms=uptime,
         origin=origin,
+        bus=bus,
     )
 
 
@@ -182,6 +200,10 @@ class DeviceInfo:
     tx_err: int = 0
     rx_err: int = 0
     bus_err: int = 0
+    bus_count: int = 1
+    gateway: bool = False
+    buses: list = field(default_factory=list)  # per-bus dicts, INFO kind 4
+    suppressed: int = 0
 
     def apply(self, payload: bytes) -> bool:
         if not payload:
@@ -197,6 +219,27 @@ class DeviceInfo:
             self.stats = dict(zip(STATS_FIELDS, values))
             self.can_state = payload[37]
             self.tx_err, self.rx_err, self.bus_err = struct.unpack_from("<3I", payload, 38)
+        elif kind == INFO_BUSES and len(payload) >= 3:
+            self.bus_count = payload[1]
+            self.gateway = bool(payload[2])
+            self.buses = []
+            offset = 3
+            for _ in range(self.bus_count):
+                if offset + 39 > len(payload):
+                    break
+                group = payload[offset]
+                bitrate = struct.unpack_from("<I", payload, offset + 1)[0]
+                enabled = bool(payload[offset + 5])
+                state = payload[offset + 6]
+                values = struct.unpack_from("<8I", payload, offset + 7)
+                keys = ("tx_err", "rx_err", "bus_err", "rx", "tx", "drop",
+                        "gateway_fwd", "radio_fwd")
+                bus = dict(zip(keys, values))
+                bus.update(group=group, bitrate=bitrate, enabled=enabled, state=state)
+                self.buses.append(bus)
+                offset += 39
+            if offset + 4 <= len(payload):
+                self.suppressed = struct.unpack_from("<I", payload, offset)[0]
         else:
             return False
         return True
@@ -215,4 +258,16 @@ class DeviceInfo:
             f"can_state={self.can_state} tx_err={self.tx_err} rx_err={self.rx_err} "
             f"bus_err={self.bus_err}"
         )
+        if self.buses:
+            lines.append(f"buses={self.bus_count} gateway={int(self.gateway)} "
+                         f"suppressed={self.suppressed}")
+            for index, bus in enumerate(self.buses):
+                label = "AB"[index] if index < 2 else str(index)
+                lines.append(
+                    f"bus{label} group={bus['group']} bitrate={bus['bitrate']} "
+                    f"enabled={int(bus['enabled'])} state={bus['state']} "
+                    f"rx={bus['rx']} tx={bus['tx']} drop={bus['drop']} "
+                    f"gateway_fwd={bus['gateway_fwd']} radio_fwd={bus['radio_fwd']} "
+                    f"tx_err={bus['tx_err']} rx_err={bus['rx_err']} bus_err={bus['bus_err']}"
+                )
         return "\n".join(lines)

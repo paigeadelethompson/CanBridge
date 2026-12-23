@@ -1,0 +1,3 @@
+# Generic ESP32-C5 dual-bus node: no PSRAM assumed. Flash size is a board
+# property - 4 MB here, change for your board (partitions.csv needs >3.1 MB).
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
